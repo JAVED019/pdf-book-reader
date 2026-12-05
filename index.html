@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF Book Reader</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,sans-serif;color:#eee;background:radial-gradient(circle at 50% 30%,#4a3426,#1b120c);display:flex;flex-direction:column;align-items:center}
+header{width:100%;padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+button,label.btn{background:#c8a165;color:#2a1a0e;border:0;padding:9px 16px;border-radius:8px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#hero{margin:auto;padding:20px 16px 60px;text-align:center;width:100%;max-width:620px}
+.brand{margin:0 0 8px;font:700 clamp(28px,5vw,44px) Georgia,serif;background:linear-gradient(90deg,#f6d98b,#ffb37a,#f6d98b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{margin:0 0 28px;color:#d9cfe9;opacity:.85}
+#drop{padding:48px 24px;border:2.5px dashed #f0c27b;border-radius:20px;cursor:pointer;background:#ffffff0d;backdrop-filter:blur(10px);box-shadow:0 20px 50px #0006,inset 0 0 40px #f0c27b10;transition:.25s}
+#drop:hover,#drop.over{background:#ffffff1c;border-color:#ffd99a;transform:translateY(-3px);box-shadow:0 28px 60px #0008,0 0 0 6px #f0c27b22}
+#drop .icon{font-size:54px;margin-bottom:10px;filter:drop-shadow(0 6px 12px #0006)}
+#drop .t1{font-size:20px;font-weight:600}
+#drop .t2{margin:10px 0;opacity:.6}
+#drop .t3{margin-top:16px;font-size:13px;opacity:.65}
+.btn.big{display:inline-block;padding:12px 30px;font-size:16px;border-radius:999px;background:linear-gradient(135deg,#f6c36b,#e9864d);color:#2a1208;box-shadow:0 8px 20px #e9864d55}
+#status{min-height:1.2em;opacity:.85}
+#stage{width:100%;flex:1;display:flex;align-items:center;justify-content:center;padding:10px 16px 30px}
+body{background:radial-gradient(circle at 15% 20%,#7b4bd855,#0000 40%),radial-gradient(circle at 85% 85%,#e8863f55,#0000 45%),radial-gradient(circle at 80% 10%,#2fa6b844,#0000 35%),linear-gradient(135deg,#0f1128,#1c1440 50%,#2b1430);background-attachment:fixed}
+#wrap{position:relative;padding:14px 10px;border-radius:8px;background:linear-gradient(#5a1f1a,#3e1310);box-shadow:0 30px 60px #000a,0 0 0 2px #2a0b08,inset 0 0 0 3px #b8893a55}
+#wrap::before,#wrap::after{content:"";position:absolute;top:8px;bottom:8px;width:6px;background:repeating-linear-gradient(#efe6d2 0 1px,#cbbd9e 1px 2px)} /* page edges */
+#wrap::before{left:4px}#wrap::after{right:4px}
+#book{margin:auto}
+.page{background:#f8f1e1;overflow:hidden;position:relative}
+.page canvas{width:100%;height:100%;display:block;mix-blend-mode:multiply}
+.page::after{content:"";position:absolute;inset:0;pointer-events:none}
+.page.left::after{background:linear-gradient(90deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(90deg,#00000014,#0000 6%)}
+.page.right::after{background:linear-gradient(270deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(270deg,#00000014,#0000 6%)}
+.page .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b5a888;font:italic 14px Georgia,serif}
+.page .num{position:absolute;bottom:6px;width:100%;text-align:center;font:12px Georgia,serif;color:#8a7a5a;z-index:1}
+.cover{background:linear-gradient(135deg,#7a2a22,#4a1612)!important;color:#e9c77b;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;font-family:Georgia,serif}
+.cover::after{background:none!important}
+.cover .frame{position:absolute;inset:16px;border:2px solid #c9a45c88;outline:1px solid #c9a45c55;outline-offset:-8px}
+.cover h1{font-size:clamp(18px,3vw,34px);margin:0 0 10px;letter-spacing:1px;word-break:break-word}
+.inner-cover{background:#e9dcc0 repeating-linear-gradient(45deg,#0000 0 6px,#00000008 6px 7px)!important}
+#nav{display:none;gap:10px;align-items:center}
+input[type=number]{width:70px;padding:7px;border-radius:6px;border:0}
+</style>
+</head>
+<body>
+<header>
+  <input id="file" type="file" accept="application/pdf" hidden>
+  <div id="nav">
+    <button id="open" title="Open another PDF">📂 Open PDF</button>
+    <button id="prev">◀</button>
+    <span><input id="goto" type="number" min="1"> / <span id="total">0</span></span>
+    <button id="next">▶</button>
+    <button id="snd">🔊</button>
+    <button id="fs">⛶</button>
+  </div>
+  <span id="status"></span>
+</header>
+<div id="hero">
+  <h1 class="brand">📖 PDF Book Reader</h1>
+  <p class="tag">Read any PDF like a real book, with page turns and paper sounds</p>
+  <div id="drop" role="button" tabindex="0">
+    <div class="icon">📄</div>
+    <div class="t1">Drag &amp; drop your PDF here</div>
+    <div class="t2">or</div>
+    <span class="btn big">Upload PDF</span>
+    <div class="t3">Supports files up to 500 MB</div>
+  </div>
+</div>
+<div id="stage"></div>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/page-flip.browser.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+const $=id=>document.getElementById(id), MAX=500*1024*1024;
+let pdf=null, flip=null, pages=[], rendered=new Map(), soundOn=true, actx=null;
+
+/* ---- Real paper page-turn sound (synthesized, no file needed) ---- */
+function flipSound(){
+  if(!soundOn) return;
+  actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const t=actx.currentTime, dur=.45, sr=actx.sampleRate;
+  const buf=actx.createBuffer(1,sr*dur,sr), d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++){ // paper rustle: noise with random crackle
+    const x=i/d.length; d[i]=(Math.random()*2-1)*(Math.random()<.04?1:.45)*Math.pow(1-x,1.5)*Math.min(1,x*12);
+  }
+  const src=actx.createBufferSource(); src.buffer=buf; src.playbackRate.value=.9+Math.random()*.25;
+  const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
+  bp.frequency.setValueAtTime(900,t); bp.frequency.exponentialRampToValueAtTime(3800,t+.18); bp.frequency.exponentialRampToValueAtTime(1500,t+dur);
+  const hp=actx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=300;
+  const g=actx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.9,t+.04); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  src.connect(bp).connect(hp).connect(g).connect(actx.destination); src.start(t);
+  // soft "thump" when page lands
+  const o=actx.createOscillator(), og=actx.createGain(); o.frequency.setValueAtTime(140,t+.32); o.frequency.exponentialRampToValueAtTime(60,t+.42);
+  og.gain.setValueAtTime(0,t+.32); og.gain.linearRampToValueAtTime(.25,t+.335); og.gain.exponentialRampToValueAtTime(.001,t+.45);
+  o.connect(og).connect(actx.destination); o.start(t+.32); o.stop(t+.46);
+}
+
+/* ---- Read huge PDFs lazily in chunks straight from disk (low RAM) ---- */
+class FileRange extends pdfjsLib.PDFDataRangeTransport{
+  constructor(file,init){super(file.size,init);this.file=file}
+  requestDataRange(b,e){this.file.slice(b,e).arrayBuffer().then(a=>this.onDataRange(b,new Uint8Array(a)))}
+}
+
+async function openFile(file){
+  if(!file) return;
+  if(file.type&&file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)) return status('Only PDF files are supported');
+  if(file.size>MAX) return status('File is larger than 500 MB');
+  status('Loading… ('+(file.size/1048576).toFixed(1)+' MB)');
+  try{
+    if(flip){flip.destroy();flip=null}
+    if(pdf){pdf.destroy();pdf=null}
+    rendered.clear();
+    const init=new Uint8Array(await file.slice(0,Math.min(file.size,1<<20)).arrayBuffer());
+    pdf=await pdfjsLib.getDocument({range:new FileRange(file,init),rangeChunkSize:1<<20,disableAutoFetch:true,disableStream:true}).promise;
+    const vp=(await pdf.getPage(1)).getViewport({scale:1});
+    buildBook(pdf.numPages,vp.width/vp.height,file.name.replace(/\.pdf$/i,''));
+    status(file.name);
+  }catch(e){console.error(e);status('Could not open PDF: '+e.message)}
+}
+
+/* Book layout: [front cover][inside cover][pdf pages...][blank?][inside back][back cover]
+   flip index k  ->  pdf page k (1-based) for 1..n */
+let all=[];
+function mk(cls,html,hard){const p=document.createElement('div');p.className='page '+cls;p.dataset.density=hard?'hard':'soft';p.innerHTML=html;return p}
+function buildBook(n,ratio,title){
+  $('hero').style.display='none'; $('nav').style.display='flex'; $('total').textContent=n; $('goto').max=n;
+  $('stage').innerHTML='<div id="wrap"><div id="book"></div></div>';
+  const book=$('book'); pages=[];
+  all=[mk('cover','<div class="frame"></div><h1>'+title.replace(/[<&]/g,'')+'</h1><small>'+n+' pages</small>',true),mk('inner-cover','',true)];
+  for(let i=1;i<=n;i++){ /* pdf page i sits at flip index i+1 */const p=mk('','<span class="ph">'+i+'</span>');pages.push(p);all.push(p)}
+  if(all.length%2) all.push(mk('','')); // keep back cover on its own side
+  all.push(mk('inner-cover','',true),mk('cover','<div class="frame"></div>',true));
+  all.forEach((p,k)=>{if(!p.classList.contains('cover'))p.classList.add(k%2?'left':'right');book.appendChild(p)});
+  // fit two pages side by side in the window, keep the PDF's real proportions
+  const portrait=innerWidth<700;
+  let h=innerHeight-document.querySelector('header').offsetHeight-70, w=h*ratio; const maxW=(innerWidth-60)/(portrait?1:2);
+  if(w>maxW){w=maxW;h=w/ratio}
+  flip=new St.PageFlip(book,{width:Math.round(w),height:Math.round(h),size:'fixed',showCover:true,maxShadowOpacity:.7,
+    flippingTime:900,mobileScrollSupport:false,usePortrait:portrait,drawShadow:true});
+  flip.loadFromHTML(all);
+  let last=0;
+  flip.on('changeState',e=>{if(e.data==='flipping'&&Date.now()-last>300){last=Date.now();flipSound()}});
+  flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2)});
+  $('goto').value=1; renderAround(0);
+}
+
+/* Render only nearby pages; free far-away ones to save memory */
+function renderAround(idx){
+  const keep=new Set(); for(let i=idx-3;i<=idx+5;i++) if(i>=0&&i<pages.length) keep.add(i);
+  for(const [i] of rendered) if(!keep.has(i)){pages[i].innerHTML='<span class="ph">'+(i+1)+'</span>';rendered.delete(i)}
+  keep.forEach(renderPage);
+}
+async function renderPage(i){
+  if(rendered.has(i)) return; rendered.set(i,true);
+  const doc=pdf, page=await doc.getPage(i+1);
+  const el=pages[i], base=page.getViewport({scale:1});
+  el.dataset.n=i+1;
+  const scale=Math.min(3,(el.clientWidth||600)*(devicePixelRatio||1)*1.3/base.width);
+  const vp=page.getViewport({scale}), c=document.createElement('canvas');
+  c.width=vp.width; c.height=vp.height;
+  await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+  if(doc===pdf&&rendered.has(i)){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
+  page.cleanup();
+}
+
+const status=t=>$('status').textContent=t;
+$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+$('drop').onclick=$('open').onclick=()=>$('file').click();
+$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')$('file').click()};
+$('prev').onclick=()=>flip&&flip.flipPrev();
+$('next').onclick=()=>flip&&flip.flipNext();
+$('goto').onchange=e=>{const n=Math.max(1,Math.min(pdf.numPages,+e.target.value));flip.flip(n+1);};
+$('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'🔊':'🔇'};
+$('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+addEventListener('keydown',e=>{if(!flip||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')flip.flipNext();if(e.key==='ArrowLeft')flip.flipPrev()});
+const drop=$('drop');
+['dragover','dragenter'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
+</script>
+</body>
+</html>
