@@ -87,6 +87,11 @@ body:not(.has-book) header{display:none}
 /* ---------- book ---------- */
 #stage{width:100%;flex:1;display:flex;align-items:center;justify-content:center;padding:8px 12px 24px}
 #stage:empty{display:none}
+#stage{touch-action:none}                         /* pinch & pan on the book are handled by the app */
+#wrap{transform-origin:center center;will-change:transform}
+#wrap.ease{transition:transform .22s ease-out}
+#zoomTip{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;padding:6px 12px;border-radius:999px;background:#000b;color:#fff;font:600 12px system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .2s}
+#zoomTip.show{opacity:1}
 #wrap{position:relative;padding:14px 10px;border-radius:8px;background:linear-gradient(#5a1f1a,#3e1310);box-shadow:0 30px 60px #000a,0 0 0 2px #2a0b08,inset 0 0 0 3px #b8893a55}
 #wrap::before,#wrap::after{content:"";position:absolute;top:8px;bottom:8px;width:6px;background:repeating-linear-gradient(#efe6d2 0 1px,#cbbd9e 1px 2px)}
 #wrap::before{left:4px}#wrap::after{right:4px}
@@ -173,7 +178,7 @@ body.reading.rotated #back{left:auto;right:max(10px,env(safe-area-inset-right));
       <div class="card"><div class="ci">⛶</div><h3>Full screen on any device</h3><p>The book fills your screen. On phones it turns sideways for a two-page spread.</p></div>
       <div class="card"><div class="ci">📦</div><h3>Big files, no problem</h3><p>Open PDFs up to 500 MB. Only the pages you are reading are loaded.</p></div>
       <div class="card"><div class="ci">🔒</div><h3>Private by design</h3><p>Your file opens inside your browser and is never sent to any server.</p></div>
-      <div class="card"><div class="ci">⌨️</div><h3>Keyboard friendly</h3><p>Use the arrow keys to turn pages and Esc to leave full screen.</p></div>
+      <div class="card"><div class="ci">🔍</div><h3>Zoom in to read</h3><p>Pinch or double-tap on phones and tablets, Ctrl + scroll or + / − on a computer. Pages redraw sharp.</p></div>
     </div>
   </div></section>
 
@@ -191,6 +196,7 @@ body.reading.rotated #back{left:auto;right:max(10px,env(safe-area-inset-right));
 
 <div id="stage"></div>
 <button id="back" title="Exit full screen (Esc)" aria-label="Exit full screen">←</button>
+<div id="zoomTip"></div>
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/page-flip.browser.js"></script>
@@ -279,11 +285,12 @@ function buildBook(n,ratio,title,start=0){
   all.forEach((p,k)=>{if(!p.classList.contains('cover'))p.classList.add(k%2?'left':'right');book.appendChild(p)});
   const {w,h,single}=fitSize(ratio), rot=cls('rotated'); Object.assign(meta,{w,h,rot});
   flip=new St.PageFlip(book,{width:w,height:h,size:'fixed',showCover:true,maxShadowOpacity:.7,startPage:start,
-    useMouseEvents:!rot,flippingTime:800,mobileScrollSupport:false,usePortrait:single,drawShadow:true,swipeDistance:20});
+    useMouseEvents:!rot,disableFlipByClick:isMobile,flippingTime:800,mobileScrollSupport:false,usePortrait:single,drawShadow:true,swipeDistance:20});
   flip.loadFromHTML(all);
   let last=0;
   flip.on('changeState',e=>{if(e.data==='flipping'&&Date.now()-last>300){last=Date.now();flipSound()}});
-  flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2)});
+  flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2);resetZoom()});
+  Z={s:1,x:0,y:0};
   const cur=flip.getCurrentPageIndex();
   $('goto').value=Math.max(1,Math.min(n,cur-1)); renderAround(Math.max(0,cur-2));
 }
@@ -304,18 +311,20 @@ if(window.visualViewport) visualViewport.addEventListener('resize',queueRelayout
 function renderAround(idx){
   const keep=new Set(); for(let i=idx-3;i<=idx+5;i++) if(i>=0&&i<pages.length) keep.add(i);
   for(const [i] of rendered) if(!keep.has(i)){pages[i].innerHTML='<span class="ph">'+(i+1)+'</span>';rendered.delete(i)}
-  keep.forEach(renderPage);
+  keep.forEach(i=>renderPage(i));
 }
-async function renderPage(i){
-  if(rendered.has(i)) return; rendered.set(i,true);
+/* z = zoom level the page should look sharp at (pages are re-drawn in more detail when zoomed) */
+async function renderPage(i,z=1){
+  if((rendered.get(i)||0)>=z) return; rendered.set(i,z);
   const doc=pdf, g=gen, el=pages[i], page=await doc.getPage(i+1);
   const base=page.getViewport({scale:1});
   const fit=Math.min(meta.w/base.width,meta.h/base.height);
-  const scale=Math.min(isMobile?2.5:3,fit*Math.min(2.5,devicePixelRatio||1)*1.2);
+  let scale=fit*Math.min(2.5,devicePixelRatio||1)*1.2*z;
+  scale=Math.min(scale,Math.sqrt((isMobile?9e6:16e6)/(base.width*base.height))); // keep canvas memory safe
   const vp=page.getViewport({scale}), c=document.createElement('canvas');
   c.width=vp.width; c.height=vp.height;
   await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  if(doc===pdf&&g===gen&&rendered.has(i)){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
+  if(doc===pdf&&g===gen&&rendered.get(i)===z){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
   page.cleanup();
 }
 
@@ -351,13 +360,79 @@ document.addEventListener('webkitfullscreenchange',onFsChange);
 
 /* rotated view: the library can't map rotated touch coordinates, so handle tap & swipe here.
    screen-down = book-right: tap lower half -> next, upper half -> previous; swipe up -> next */
-let tp=null;
-$('stage').addEventListener('pointerdown',e=>{if(cls('rotated'))tp={x:e.clientX,y:e.clientY}});
+/* ---------- zoom: pinch / double-tap (touch), Ctrl+scroll / + - 0 keys (computer) ----------
+   While zoomed in, one finger (or the mouse) moves the page around instead of turning it. */
+let Z={s:1,x:0,y:0}, pinch=null, pan=null, lastTap=0, lastGesture=0, sharpT, tipT;
+const MAXZ=4;
+function applyZoom(ease){
+  const w=$('wrap'); if(!w) return;
+  // keep the page from being dragged off screen
+  const mx=w.offsetWidth*(Z.s-1)/2, my=w.offsetHeight*(Z.s-1)/2;
+  Z.x=Math.max(-mx,Math.min(mx,Z.x)); Z.y=Math.max(-my,Math.min(my,Z.y));
+  w.classList.toggle('ease',!!ease);
+  w.style.transform=Z.s>1?`translate(${Z.x}px,${Z.y}px) scale(${Z.s})`:'';
+}
+function setZoom(s,ease){
+  Z.s=Math.max(1,Math.min(MAXZ,s)); if(Z.s<1.03){Z.s=1;Z.x=Z.y=0}
+  applyZoom(ease); showTip(Z.s>1?Math.round(Z.s*100)+'%  ·  double-tap to reset':'100%');
+  clearTimeout(sharpT); sharpT=setTimeout(sharpen,350);
+}
+function resetZoom(){ if(Z.s!==1){Z.s=1;Z.x=Z.y=0;applyZoom()} }
+function showTip(t){const e=$('zoomTip');e.textContent=t;e.classList.add('show');clearTimeout(tipT);tipT=setTimeout(()=>e.classList.remove('show'),1200)}
+/* redraw the pages on screen in more detail for the current zoom */
+function sharpen(){
+  if(!flip||Z.s<=1) return;
+  const k=flip.getCurrentPageIndex(), z=Math.ceil(Z.s*2)/2;
+  [k-2,k-1].forEach(i=>{if(i>=0&&i<pages.length)renderPage(i,z)});
+}
+/* screen movement -> movement inside the (maybe rotated) book */
+const toLocal=(dx,dy)=>cls('rotated')?[dy,-dx]:[dx,dy];
+const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+const stage=$('stage'), stopIt=e=>{e.stopPropagation();if(e.cancelable)e.preventDefault()};
+stage.addEventListener('touchstart',e=>{
+  if(!flip) return;
+  if(e.touches.length>=2){ pinch={d:dist(e.touches),s:Z.s}; pan=null; lastGesture=Date.now(); return stopIt(e) }
+  const t=e.touches[0], now=Date.now();
+  if(now-lastTap<300){ lastTap=0; lastGesture=now; clearTimeout(tapT); setZoom(Z.s>1?1:2.2,true); return stopIt(e) }   // double-tap
+  lastTap=now;
+  if(Z.s>1){ pan={x:t.clientX,y:t.clientY,ox:Z.x,oy:Z.y}; stopIt(e) }
+},{capture:true,passive:false});
+stage.addEventListener('touchmove',e=>{
+  if(pinch&&e.touches.length>=2){ Z.s=Math.max(1,Math.min(MAXZ,pinch.s*dist(e.touches)/pinch.d)); applyZoom(); lastGesture=Date.now(); return stopIt(e) }
+  if(pan){ const [dx,dy]=toLocal(e.touches[0].clientX-pan.x,e.touches[0].clientY-pan.y); Z.x=pan.ox+dx; Z.y=pan.oy+dy; applyZoom(); lastTap=0; return stopIt(e) }
+  if(pinch) stopIt(e);
+},{capture:true,passive:false});
+stage.addEventListener('touchend',e=>{
+  if(pinch){ if(e.touches.length<2){ pinch=null; setZoom(Z.s) } lastGesture=Date.now(); return stopIt(e) }
+  if(pan){ if(!e.touches.length) pan=null; return stopIt(e) }
+},{capture:true,passive:false});
+/* computer: Ctrl + mouse wheel (or trackpad pinch) zooms, drag pans while zoomed */
+stage.addEventListener('wheel',e=>{ if(!flip||!e.ctrlKey) return; e.preventDefault(); setZoom(Z.s*Math.exp(-e.deltaY*.01)) },{passive:false});
+stage.addEventListener('mousedown',e=>{ if(Z.s>1&&flip){ pan={x:e.clientX,y:e.clientY,ox:Z.x,oy:Z.y,mouse:1}; e.stopPropagation(); e.preventDefault() } },true);
+addEventListener('mousemove',e=>{ if(pan&&pan.mouse){ const [dx,dy]=toLocal(e.clientX-pan.x,e.clientY-pan.y); Z.x=pan.ox+dx; Z.y=pan.oy+dy; applyZoom() } });
+addEventListener('mouseup',()=>{ if(pan&&pan.mouse) pan=null });
+addEventListener('keydown',e=>{
+  if(!flip||e.target.tagName==='INPUT') return;
+  if(e.key==='+'||e.key==='=') setZoom(Z.s*1.25,true);
+  else if(e.key==='-'||e.key==='_') setZoom(Z.s/1.25,true);
+  else if(e.key==='0') setZoom(1,true);
+});
+
+/* Touch taps turn pages here (not in the library) so a double-tap can zoom without turning a page first.
+   Rotated view: tap lower half = next, upper = previous, swipe up = next.
+   Normal view:  tap right half = next, left = previous (dragging a corner is still handled by the library). */
+let tp=null, tapT;
+$('stage').addEventListener('pointerdown',e=>{if(isMobile||cls('rotated'))tp={x:e.clientX,y:e.clientY}});
 $('stage').addEventListener('pointerup',e=>{
-  if(!tp||!flip||!cls('rotated'))return;
+  if(!tp||!flip)return;
   const dx=e.clientX-tp.x, dy=e.clientY-tp.y; tp=null;
-  if(Math.abs(dy)>30&&Math.abs(dy)>Math.abs(dx)) return dy<0?flip.flipNext():flip.flipPrev();
-  if(Math.abs(dx)<15&&Math.abs(dy)<15) e.clientY>innerHeight/2?flip.flipNext():flip.flipPrev();
+  if(Z.s>1||Date.now()-lastGesture<400) return;          // zooming / panning, not turning
+  const rot=cls('rotated');
+  if(rot&&Math.abs(dy)>30&&Math.abs(dy)>Math.abs(dx)) return dy<0?flip.flipNext():flip.flipPrev();
+  if(Math.abs(dx)<12&&Math.abs(dy)<12){
+    const next=rot?e.clientY>innerHeight/2:e.clientX>innerWidth/2;
+    clearTimeout(tapT); tapT=setTimeout(()=>{ if(Z.s===1&&Date.now()-lastGesture>=300) next?flip.flipNext():flip.flipPrev() },300);
+  }
 });
 
 /* ---------- controls ---------- */
