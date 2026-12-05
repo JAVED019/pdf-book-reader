@@ -13,7 +13,7 @@
   --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Menlo,Consolas,monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{overscroll-behavior:none}
-body{margin:0;min-height:100vh;min-height:100dvh;font-family:system-ui,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:column;align-items:center}
+body{margin:0;min-height:100vh;min-height:100dvh;font-family:system-ui,sans-serif;color:var(--text);background:#05060d radial-gradient(ellipse 120% 80% at 50% 110%,#16244d 0%,#0a1026 45%,#05060d 100%) fixed;display:flex;flex-direction:column;align-items:center}
 button{touch-action:manipulation;font:500 13px var(--mono);background:#21262d;color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:6px;cursor:pointer;min-height:36px}
 button:hover{background:#30363d;border-color:#8b949e}
 #stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
@@ -30,7 +30,7 @@ input[type=number]{width:64px;padding:7px 8px;border-radius:6px;border:1px solid
 .cur{display:inline-block;width:.55em;height:1.05em;margin-left:4px;background:var(--accent);vertical-align:-.15em;animation:blink 1.1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .tag{margin:0 0 24px;font:14px var(--mono);color:var(--muted)}
-#drop{padding:36px 20px;border:1px dashed #484f58;border-radius:8px;cursor:pointer;background:#161b22d9;text-align:center;transition:border-color .15s,background .15s}
+#drop{padding:36px 20px;border:1px dashed #5b6472;border-radius:10px;cursor:pointer;background:#0d1117b3;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 20px 60px #0009;text-align:center;transition:border-color .15s,background .15s}
 #drop:hover,#drop.over,#drop:focus-visible{border-color:var(--accent);background:#1c2128ee;outline:none}
 #drop svg{width:44px;height:44px;color:var(--muted);margin-bottom:12px}
 #drop .t1{font-size:17px;font-weight:600;color:#e6edf3}
@@ -304,43 +304,64 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
 addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
 
-/* ---------- background: drifting star field with nearby stars linked ---------- */
-(function starfield(){
+/* ---------- background: night sky ----------
+   three depths of stars drifting slowly (near ones faster & bigger), soft nebula clouds,
+   gentle parallax with mouse / phone tilt, and the odd shooting star */
+(function sky(){
   const c=$('stars'), x=c.getContext('2d'), still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W,H,S=[],shoot=null;
-  const LINK=110;
+  const TINTS=['255,255,255','202,222,255','255,236,206','214,206,255','190,240,255'];
+  const NEB=[['76,110,245',.30],['32,201,201',.20],['155,89,240',.26],['240,120,170',.13]];
+  let W,H,S=[],N=[],shoot=null,px=0,py=0,tx=0,ty=0,t0=performance.now();
   function reset(){
     const dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight;
     c.width=W*dpr; c.height=H*dpr; x.setTransform(dpr,0,0,dpr,0,0);
-    const n=Math.min(isMobile?70:150,Math.round(W*H/9000));
-    while(S.length<n){const a=Math.random()*6.283,v=.06+Math.random()*.3;
-      S.push({x:Math.random()*W,y:Math.random()*H,r:.5+Math.random()*1.3,vx:Math.cos(a)*v,vy:Math.sin(a)*v,p:Math.random()*6.283,tw:.01+Math.random()*.025})}
+    const n=Math.min(isMobile?160:380,Math.round(W*H/(isMobile?2600:3400)));
+    while(S.length<n){const z=Math.random()**2*.9+.1;                       // most stars far away
+      S.push({x:Math.random()*W,y:Math.random()*H,z,r:.3+z*1.6,
+        c:TINTS[Math.random()<.6?0:1+Math.floor(Math.random()*4)],p:Math.random()*6.283,tw:.004+Math.random()*.02})}
     S.length=n;
+    N=NEB.map(([col,a],i)=>({col,a,x:W*(.15+.7*Math.random()),y:H*(.1+.8*Math.random()),
+      r:Math.max(W,H)*(.35+.25*Math.random()),vx:(Math.random()-.5)*.05,vy:(Math.random()-.5)*.04}));
   }
-  function frame(){
-    if(!cls('reading')){                       // no need to draw behind the full-screen book
-      x.clearRect(0,0,W,H);
-      for(const s of S){
-        if(!still){s.x+=s.vx;s.y+=s.vy; if(Math.random()<.003){s.vx+=(Math.random()-.5)*.08;s.vy+=(Math.random()-.5)*.08}}
-        if(s.x<-10)s.x=W+10; else if(s.x>W+10)s.x=-10; if(s.y<-10)s.y=H+10; else if(s.y>H+10)s.y=-10;
-        s.p+=s.tw;
-      }
-      x.lineWidth=.6;
-      for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){
-        const a=S[i],b=S[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
-        if(d<LINK*LINK){x.strokeStyle=`rgba(139,148,158,${(1-Math.sqrt(d)/LINK)*.22})`;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}
-      }
-      for(const s of S){x.fillStyle=`rgba(230,237,243,${.35+.6*Math.abs(Math.sin(s.p))})`;x.fillRect(s.x-s.r/2,s.y-s.r/2,s.r,s.r)}
-      if(!still){
-        if(!shoot&&Math.random()<.003) shoot={x:Math.random()*W*.7,y:Math.random()*H*.4,t:0};
-        if(shoot){const t=++shoot.t,px=shoot.x+t*8,py=shoot.y+t*3.5,gr=x.createLinearGradient(px,py,px-80,py-35);
-          gr.addColorStop(0,`rgba(230,237,243,${Math.max(0,1-t/55)})`);gr.addColorStop(1,'rgba(230,237,243,0)');
-          x.strokeStyle=gr;x.lineWidth=1.2;x.beginPath();x.moveTo(px,py);x.lineTo(px-80,py-35);x.stroke(); if(t>55)shoot=null}
-      }
-    }
+  addEventListener('pointermove',e=>{tx=(e.clientX/W-.5);ty=(e.clientY/H-.5)});
+  addEventListener('deviceorientation',e=>{if(e.gamma!=null){tx=Math.max(-.5,Math.min(.5,e.gamma/60));ty=Math.max(-.5,Math.min(.5,(e.beta-45)/60))}});
+  function frame(now){
     requestAnimationFrame(frame);
+    if(cls('reading')) return;                    // hidden behind the full-screen book
+    const dt=Math.min(3,(now-t0)/16.7); t0=now;
+    px+=(tx-px)*.04; py+=(ty-py)*.04;             // smooth parallax
+    x.clearRect(0,0,W,H);
+    // nebula clouds
+    x.globalCompositeOperation='lighter';
+    for(const b of N){
+      if(!still){b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<-b.r*.3||b.x>W+b.r*.3)b.vx*=-1;if(b.y<-b.r*.3||b.y>H+b.r*.3)b.vy*=-1}
+      const g=x.createRadialGradient(b.x-px*30,b.y-py*30,0,b.x-px*30,b.y-py*30,b.r);
+      g.addColorStop(0,`rgba(${b.col},${b.a})`);g.addColorStop(.5,`rgba(${b.col},${b.a*.35})`);g.addColorStop(1,`rgba(${b.col},0)`);
+      x.fillStyle=g;x.fillRect(0,0,W,H);
+    }
+    // stars
+    for(const s of S){
+      if(!still){s.x-=.12*s.z*dt; s.y+=.03*s.z*dt}  // slow drift, near stars move faster
+      if(s.x<-4)s.x+=W+8; if(s.y>H+4)s.y-=H+8;
+      s.p+=s.tw*dt;
+      const a=.25+.75*(.5+.5*Math.sin(s.p))*s.z+.15, sx=s.x-px*40*s.z, sy=s.y-py*40*s.z;
+      x.fillStyle=`rgba(${s.c},${Math.min(1,a)})`;
+      x.beginPath();x.arc(sx,sy,s.r,0,6.283);x.fill();
+      if(s.z>.75){x.fillStyle=`rgba(${s.c},${a*.12})`;x.beginPath();x.arc(sx,sy,s.r*4,0,6.283);x.fill()}
+    }
+    // shooting star
+    if(!still){
+      if(!shoot&&Math.random()<.0025*dt){const ang=.35+Math.random()*.35;shoot={x:W*(.2+.7*Math.random()),y:H*Math.random()*.35,dx:-Math.cos(ang),dy:Math.sin(ang),t:0,len:90+Math.random()*90}}
+      if(shoot){shoot.t+=dt;const k=shoot.t,hx=shoot.x+shoot.dx*k*11,hy=shoot.y+shoot.dy*k*11,life=Math.max(0,1-k/50);
+        const g=x.createLinearGradient(hx,hy,hx-shoot.dx*shoot.len,hy-shoot.dy*shoot.len);
+        g.addColorStop(0,`rgba(255,255,255,${life})`);g.addColorStop(1,'rgba(255,255,255,0)');
+        x.strokeStyle=g;x.lineWidth=1.6;x.lineCap='round';x.beginPath();x.moveTo(hx,hy);x.lineTo(hx-shoot.dx*shoot.len,hy-shoot.dy*shoot.len);x.stroke();
+        x.fillStyle=`rgba(255,255,255,${life*.25})`;x.beginPath();x.arc(hx,hy,5,0,6.283);x.fill();
+        if(k>50)shoot=null}
+    }
+    x.globalCompositeOperation='source-over';
   }
-  addEventListener('resize',reset); reset(); frame();
+  addEventListener('resize',reset); reset(); requestAnimationFrame(frame);
 })();
 </script>
 </body>
