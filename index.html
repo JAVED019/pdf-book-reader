@@ -2,126 +2,158 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>PDF Book Reader</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:system-ui,sans-serif;color:#eee;background:radial-gradient(circle at 50% 30%,#4a3426,#1b120c);display:flex;flex-direction:column;align-items:center}
-header{width:100%;padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
-button,label.btn{background:#c8a165;color:#2a1a0e;border:0;padding:9px 16px;border-radius:8px;font-weight:600;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}
-#hero{margin:auto;padding:20px 16px 60px;text-align:center;width:100%;max-width:620px}
-.brand{margin:0 0 8px;font:700 clamp(28px,5vw,44px) Georgia,serif;background:linear-gradient(90deg,#f6d98b,#ffb37a,#f6d98b);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tag{margin:0 0 28px;color:#d9cfe9;opacity:.85}
-#drop{padding:48px 24px;border:2.5px dashed #f0c27b;border-radius:20px;cursor:pointer;background:#ffffff0d;backdrop-filter:blur(10px);box-shadow:0 20px 50px #0006,inset 0 0 40px #f0c27b10;transition:.25s}
-#drop:hover,#drop.over{background:#ffffff1c;border-color:#ffd99a;transform:translateY(-3px);box-shadow:0 28px 60px #0008,0 0 0 6px #f0c27b22}
-#drop .icon{font-size:54px;margin-bottom:10px;filter:drop-shadow(0 6px 12px #0006)}
-#drop .t1{font-size:20px;font-weight:600}
-#drop .t2{margin:10px 0;opacity:.6}
-#drop .t3{margin-top:16px;font-size:13px;opacity:.65}
-.btn.big{display:inline-block;padding:12px 30px;font-size:16px;border-radius:999px;background:linear-gradient(135deg,#f6c36b,#e9864d);color:#2a1208;box-shadow:0 8px 20px #e9864d55}
-#status{min-height:1.2em;opacity:.85}
-#stage{width:100%;flex:1;display:flex;align-items:center;justify-content:center;padding:10px 16px 30px}
-body{background:radial-gradient(circle at 15% 20%,#7b4bd855,#0000 40%),radial-gradient(circle at 85% 85%,#e8863f55,#0000 45%),radial-gradient(circle at 80% 10%,#2fa6b844,#0000 35%),linear-gradient(135deg,#0f1128,#1c1440 50%,#2b1430);background-attachment:fixed}
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#c9d1d9;--muted:#8b949e;--accent:#3fb950;--amber:#e3b341;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Menlo,Consolas,monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior:none}
+body{margin:0;min-height:100vh;min-height:100dvh;font-family:system-ui,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:column;align-items:center}
+button{touch-action:manipulation;font:500 13px var(--mono);background:#21262d;color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:6px;cursor:pointer;min-height:36px}
+button:hover{background:#30363d;border-color:#8b949e}
+#stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+
+/* ---------- landing ---------- */
+header{width:100%;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#nav{display:none;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+#pg{font:13px var(--mono);color:var(--muted);display:flex;align-items:center;gap:6px}
+input[type=number]{width:64px;padding:7px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:13px var(--mono)}
+#status{font:12px var(--mono);color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hero{margin:auto;padding:24px 16px 48px;width:100%;max-width:560px}
+.brand{margin:0 0 6px;font:600 clamp(24px,6vw,34px) var(--mono);color:#e6edf3;letter-spacing:-.5px}
+.brand .p{color:var(--accent)}
+.cur{display:inline-block;width:.55em;height:1.05em;margin-left:4px;background:var(--accent);vertical-align:-.15em;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.tag{margin:0 0 24px;font:14px var(--mono);color:var(--muted)}
+#drop{padding:36px 20px;border:1px dashed #484f58;border-radius:8px;cursor:pointer;background:#161b22d9;text-align:center;transition:border-color .15s,background .15s}
+#drop:hover,#drop.over,#drop:focus-visible{border-color:var(--accent);background:#1c2128ee;outline:none}
+#drop svg{width:44px;height:44px;color:var(--muted);margin-bottom:12px}
+#drop .t1{font-size:17px;font-weight:600;color:#e6edf3}
+#drop .t2{margin:8px 0 12px;color:var(--muted);font-size:13px}
+.btn-main{display:inline-block;padding:9px 20px;border-radius:6px;background:#238636;border:1px solid #2ea043;color:#fff;font:600 14px system-ui,sans-serif}
+#drop:hover .btn-main{background:#2ea043}
+#drop .t3{margin-top:16px;font:12px var(--mono);color:var(--muted)}
+.foot{margin-top:14px;font:12px var(--mono);color:#6e7681;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.foot a{color:var(--muted)}
+.foot b{color:var(--amber);font-weight:400}
+
+/* ---------- book ---------- */
+#stage{width:100%;flex:1;display:flex;align-items:center;justify-content:center;padding:8px 12px 24px}
+#stage:empty{display:none}
 #wrap{position:relative;padding:14px 10px;border-radius:8px;background:linear-gradient(#5a1f1a,#3e1310);box-shadow:0 30px 60px #000a,0 0 0 2px #2a0b08,inset 0 0 0 3px #b8893a55}
-#wrap::before,#wrap::after{content:"";position:absolute;top:8px;bottom:8px;width:6px;background:repeating-linear-gradient(#efe6d2 0 1px,#cbbd9e 1px 2px)} /* page edges */
+#wrap::before,#wrap::after{content:"";position:absolute;top:8px;bottom:8px;width:6px;background:repeating-linear-gradient(#efe6d2 0 1px,#cbbd9e 1px 2px)}
 #wrap::before{left:4px}#wrap::after{right:4px}
-#book{margin:auto}
 .page{background:#f8f1e1;overflow:hidden;position:relative}
-.page canvas{width:100%;height:100%;display:block;mix-blend-mode:multiply}
+.page canvas{width:100%;height:100%;display:block;object-fit:contain;mix-blend-mode:multiply}
 .page::after{content:"";position:absolute;inset:0;pointer-events:none}
 .page.left::after{background:linear-gradient(90deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(90deg,#00000014,#0000 6%)}
 .page.right::after{background:linear-gradient(270deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(270deg,#00000014,#0000 6%)}
 .page .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b5a888;font:italic 14px Georgia,serif}
-.page .num{position:absolute;bottom:6px;width:100%;text-align:center;font:12px Georgia,serif;color:#8a7a5a;z-index:1}
+.page .num{position:absolute;bottom:4px;width:100%;text-align:center;font:11px Georgia,serif;color:#8a7a5a;z-index:1}
 .cover{background:linear-gradient(135deg,#7a2a22,#4a1612)!important;color:#e9c77b;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;font-family:Georgia,serif}
 .cover::after{background:none!important}
 .cover .frame{position:absolute;inset:16px;border:2px solid #c9a45c88;outline:1px solid #c9a45c55;outline-offset:-8px}
-.cover h1{font-size:clamp(18px,3vw,34px);margin:0 0 10px;letter-spacing:1px;word-break:break-word}
+.cover h1{font-size:clamp(16px,3vw,34px);margin:0 0 10px;letter-spacing:1px;word-break:break-word}
 .inner-cover{background:#e9dcc0 repeating-linear-gradient(45deg,#0000 0 6px,#00000008 6px 7px)!important}
-#nav{display:none;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
-#stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-/* Full-screen reading mode */
-#back{display:none;position:fixed;top:12px;left:12px;z-index:50;width:46px;height:46px;border-radius:50%;padding:0;align-items:center;justify-content:center;font-size:22px;background:#000a;color:#fff;border:1px solid #ffffff40;backdrop-filter:blur(6px);box-shadow:0 4px 14px #0008}
-#back:hover{background:#000d}
+
+/* ---------- full-screen reading mode ---------- */
+#back{display:none;position:fixed;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));z-index:50;width:44px;height:44px;border-radius:50%;padding:0;align-items:center;justify-content:center;font-size:20px;background:#0d1117cc;border-color:#ffffff30;backdrop-filter:blur(6px)}
+body.reading{overflow:hidden;position:fixed;inset:0}
 body.reading header{display:none}
-body.reading #stage{padding:6px;height:100vh;height:100dvh}
+body.reading #stage{position:fixed;inset:0;padding:0;width:100vw;height:100vh;height:100dvh}
+body.reading #wrap{padding:3px;border-radius:3px;box-shadow:none}
+body.reading #wrap::before,body.reading #wrap::after{display:none}
 body.reading #back{display:flex}
-/* Phone held upright: turn the whole reader sideways so the book is horizontal */
-body.reading.rotated #stage{position:fixed;top:0;left:0;padding:6px;transform-origin:top left;transform:rotate(90deg) translateY(-100%)}
-body.reading.rotated #back{left:auto;right:12px;transform:rotate(90deg)}
-input[type=number]{width:70px;padding:7px;border-radius:6px;border:0}
+/* phone held upright: turn the whole reader sideways */
+body.reading.rotated #stage{inset:auto;top:0;left:0;transform-origin:top left;transform:rotate(90deg) translateY(-100%)}
+body.reading.rotated #back{left:auto;right:max(10px,env(safe-area-inset-right));transform:rotate(90deg)}
+
+@media (max-width:600px){
+  header{padding:8px 8px 4px}
+  #nav{gap:6px}
+  button{padding:7px 10px}
+  .lbl{display:none}
+  #status{width:100%;text-align:center}
+  #stage{padding:6px 6px 16px}
+  #wrap{padding:8px 6px}
+}
 </style>
 </head>
 <body>
+<canvas id="stars"></canvas>
 <header>
-  <input id="file" type="file" accept="application/pdf" hidden>
+  <input id="file" type="file" accept="application/pdf,.pdf" hidden>
   <div id="nav">
-    <button id="open" title="Open another PDF">📂 Open PDF</button>
-    <button id="prev">◀</button>
-    <span><input id="goto" type="number" min="1"> / <span id="total">0</span></span>
-    <button id="next">▶</button>
-    <button id="snd">🔊</button>
+    <button id="open" title="Open another PDF">📂<span class="lbl"> Open</span></button>
+    <button id="prev" title="Previous page">◀</button>
+    <span id="pg"><input id="goto" type="number" min="1" inputmode="numeric"> / <span id="total">0</span></span>
+    <button id="next" title="Next page">▶</button>
+    <button id="snd" title="Sound on/off">🔊</button>
     <button id="fs" title="Full screen">⛶</button>
   </div>
   <span id="status"></span>
 </header>
+
 <div id="hero">
-  <h1 class="brand">📖 PDF Book Reader</h1>
-  <p class="tag">Read any PDF like a real book, with page turns and paper sounds</p>
-  <div id="drop" role="button" tabindex="0">
-    <div class="icon">📄</div>
-    <div class="t1">Drag &amp; drop your PDF here</div>
+  <h1 class="brand"><span class="p">&gt;</span> pdf-book-reader<span class="cur"></span></h1>
+  <p class="tag">// open any PDF and read it like a real book</p>
+  <div id="drop" role="button" tabindex="0" aria-label="Upload a PDF">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17v-6"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg>
+    <div class="t1">Drop a PDF here</div>
     <div class="t2">or</div>
-    <span class="btn big">Upload PDF</span>
-    <div class="t3">Supports files up to 500 MB</div>
+    <span class="btn-main">Choose file</span>
+    <div class="t3">max 500 MB · opens locally, nothing is uploaded</div>
   </div>
+  <div class="foot"><span><b>●</b> page-turn sound on</span><a href="https://github.com/JAVED019/pdf-book-reader" target="_blank" rel="noopener">source on github</a></div>
 </div>
+
 <div id="stage"></div>
 <button id="back" title="Exit full screen (Esc)" aria-label="Exit full screen">←</button>
-<canvas id="stars"></canvas>
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/page-flip.browser.js"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
 const $=id=>document.getElementById(id), MAX=500*1024*1024;
+const isMobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 let pdf=null, flip=null, pages=[], rendered=new Map(), soundOn=true, actx=null;
 
-/* ---- Real paper page-turn sound (synthesized, no file needed) ---- */
+/* ---------- page-turn sound (synthesised paper rustle + soft thump) ---------- */
 function flipSound(){
   if(!soundOn) return;
   actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  if(actx.state==='suspended') actx.resume();
   const t=actx.currentTime, dur=.45, sr=actx.sampleRate;
   const buf=actx.createBuffer(1,sr*dur,sr), d=buf.getChannelData(0);
-  for(let i=0;i<d.length;i++){ // paper rustle: noise with random crackle
-    const x=i/d.length; d[i]=(Math.random()*2-1)*(Math.random()<.04?1:.45)*Math.pow(1-x,1.5)*Math.min(1,x*12);
-  }
+  for(let i=0;i<d.length;i++){const x=i/d.length; d[i]=(Math.random()*2-1)*(Math.random()<.04?1:.45)*Math.pow(1-x,1.5)*Math.min(1,x*12)}
   const src=actx.createBufferSource(); src.buffer=buf; src.playbackRate.value=.9+Math.random()*.25;
   const bp=actx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
   bp.frequency.setValueAtTime(900,t); bp.frequency.exponentialRampToValueAtTime(3800,t+.18); bp.frequency.exponentialRampToValueAtTime(1500,t+dur);
   const hp=actx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=300;
   const g=actx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.9,t+.04); g.gain.exponentialRampToValueAtTime(.001,t+dur);
   src.connect(bp).connect(hp).connect(g).connect(actx.destination); src.start(t);
-  // soft "thump" when page lands
   const o=actx.createOscillator(), og=actx.createGain(); o.frequency.setValueAtTime(140,t+.32); o.frequency.exponentialRampToValueAtTime(60,t+.42);
   og.gain.setValueAtTime(0,t+.32); og.gain.linearRampToValueAtTime(.25,t+.335); og.gain.exponentialRampToValueAtTime(.001,t+.45);
   o.connect(og).connect(actx.destination); o.start(t+.32); o.stop(t+.46);
 }
 
-/* ---- Read huge PDFs lazily in chunks straight from disk (low RAM) ---- */
+/* ---------- read huge PDFs in chunks straight from disk (low RAM) ---------- */
 class FileRange extends pdfjsLib.PDFDataRangeTransport{
   constructor(file,init){super(file.size,init);this.file=file}
   requestDataRange(b,e){this.file.slice(b,e).arrayBuffer().then(a=>this.onDataRange(b,new Uint8Array(a)))}
 }
-
 async function openFile(file){
   if(!file) return;
   if(file.type&&file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)) return status('Only PDF files are supported');
   if(file.size>MAX) return status('File is larger than 500 MB');
   status('Loading… ('+(file.size/1048576).toFixed(1)+' MB)');
   try{
-    if(flip){flip.destroy();flip=null}
+    if(flip){try{flip.destroy()}catch(e){} flip=null}
     if(pdf){pdf.destroy();pdf=null}
     rendered.clear();
     const init=new Uint8Array(await file.slice(0,Math.min(file.size,1<<20)).arrayBuffer());
@@ -132,18 +164,30 @@ async function openFile(file){
   }catch(e){console.error(e);status('Could not open PDF: '+e.message)}
 }
 
-/* Book layout: [front cover][inside cover][pdf pages...][blank?][inside back][back cover]
-   flip index k  ->  pdf page k (1-based) for 1..n */
+/* ---------- book ----------
+   layout: [front cover][inside cover][pdf pages...][blank?][inside back][back cover]
+   pdf page i (1-based) sits at flip index i+1 */
 let all=[], meta=null, gen=0;
-function mk(cls,html,hard){const p=document.createElement('div');p.className='page '+cls;p.dataset.density=hard?'hard':'soft';p.innerHTML=html;return p}
-/* Book size that fits the current screen (normal or full-screen reading mode) */
+const cls=c=>document.body.classList.contains(c);
+function mk(c,html,hard){const p=document.createElement('div');p.className='page '+c;p.dataset.density=hard?'hard':'soft';p.innerHTML=html;return p}
+
+/* Page size for the current screen.
+   Normal view: keep the PDF's real proportions.
+   Reading mode: fill the whole screen (PDF content is centred on the paper). */
 function fitSize(ratio){
-  const reading=document.body.classList.contains('reading'), rot=document.body.classList.contains('rotated');
-  const VW=rot?innerHeight:innerWidth, VH=rot?innerWidth:innerHeight, portrait=VW<700&&!(reading&&VW>VH);
-  let h=VH-(reading?0:document.querySelector('header').offsetHeight)-(reading?44:70), w=h*ratio;
-  const maxW=(VW-(reading?36:60))/(portrait?1:2);
-  if(w>maxW){w=maxW;h=w/ratio}
-  return {w:Math.round(w),h:Math.round(h),portrait};
+  const reading=cls('reading'), rot=cls('rotated');
+  const VW=rot?innerHeight:innerWidth, VH=rot?innerWidth:innerHeight;
+  const single=VW<700&&VW<=VH;                       // narrow upright screen: one page at a time
+  let w,h;
+  if(reading){
+    h=VH-6; w=(VW-6)/(single?1:2);                   // 3px book border on each side
+    if(!isMobile) w=Math.min(w,h*ratio*1.3);         // big monitors: don't stretch the paper too far
+  }else{
+    h=VH-document.querySelector('header').offsetHeight-(isMobile?40:70); w=h*ratio;
+    const maxW=(VW-(isMobile?28:60))/(single?1:2);
+    if(w>maxW){w=maxW;h=w/ratio}
+  }
+  return {w:Math.max(80,Math.floor(w)),h:Math.max(100,Math.floor(h)),single};
 }
 function buildBook(n,ratio,title,start=0){
   meta={n,ratio,title}; gen++; rendered.clear();
@@ -152,14 +196,13 @@ function buildBook(n,ratio,title,start=0){
   $('stage').innerHTML='<div id="wrap"><div id="book"></div></div>';
   const book=$('book'); pages=[];
   all=[mk('cover','<div class="frame"></div><h1>'+title.replace(/[<&]/g,'')+'</h1><small>'+n+' pages</small>',true),mk('inner-cover','',true)];
-  for(let i=1;i<=n;i++){ /* pdf page i sits at flip index i+1 */const p=mk('','<span class="ph">'+i+'</span>');pages.push(p);all.push(p)}
-  if(all.length%2) all.push(mk('','')); // keep back cover on its own side
+  for(let i=1;i<=n;i++){const p=mk('','<span class="ph">'+i+'</span>');pages.push(p);all.push(p)}
+  if(all.length%2) all.push(mk('',''));
   all.push(mk('inner-cover','',true),mk('cover','<div class="frame"></div>',true));
   all.forEach((p,k)=>{if(!p.classList.contains('cover'))p.classList.add(k%2?'left':'right');book.appendChild(p)});
-  // fit two pages side by side in the window, keep the PDF's real proportions
-  const {w,h,portrait}=fitSize(ratio), rot=document.body.classList.contains('rotated'); meta.w=w; meta.h=h; meta.rot=rot;
-  flip=new St.PageFlip(book,{width:w,height:h,size:'fixed',showCover:true,maxShadowOpacity:.7,startPage:start,useMouseEvents:!rot,
-    flippingTime:900,mobileScrollSupport:false,usePortrait:portrait,drawShadow:true});
+  const {w,h,single}=fitSize(ratio), rot=cls('rotated'); Object.assign(meta,{w,h,rot});
+  flip=new St.PageFlip(book,{width:w,height:h,size:'fixed',showCover:true,maxShadowOpacity:.7,startPage:start,
+    useMouseEvents:!rot,flippingTime:800,mobileScrollSupport:false,usePortrait:single,drawShadow:true,swipeDistance:20});
   flip.loadFromHTML(all);
   let last=0;
   flip.on('changeState',e=>{if(e.data==='flipping'&&Date.now()-last>300){last=Date.now();flipSound()}});
@@ -167,58 +210,20 @@ function buildBook(n,ratio,title,start=0){
   const cur=flip.getCurrentPageIndex();
   $('goto').value=Math.max(1,Math.min(n,cur-1)); renderAround(Math.max(0,cur-2));
 }
-/* Rebuild the book at a new size, staying on the same page */
+/* rebuild at the new size, staying on the same page */
 function relayout(){
   if(!flip||!meta) return;
   updateRotation();
-  const s=fitSize(meta.ratio), rot=document.body.classList.contains('rotated');
-  if(rot===meta.rot&&Math.abs(s.w-meta.w)<4&&Math.abs(s.h-meta.h)<4) return;
+  const s=fitSize(meta.ratio);
+  if(cls('rotated')===meta.rot&&Math.abs(s.w-meta.w)<4&&Math.abs(s.h-meta.h)<4) return;
   buildBook(meta.n,meta.ratio,meta.title,flip.getCurrentPageIndex());
 }
-let rt; addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,200)});
+let rt; const queueRelayout=()=>{clearTimeout(rt);rt=setTimeout(relayout,180)};
+addEventListener('resize',queueRelayout);
+addEventListener('orientationchange',()=>{setTimeout(relayout,250);setTimeout(relayout,700)});
+if(window.visualViewport) visualViewport.addEventListener('resize',queueRelayout); // mobile address bar show/hide
 
-/* ---- Full-screen reading mode ---- */
-const isMobile=matchMedia('(pointer:coarse)').matches;
-/* If the phone is still upright in reading mode (iPhone, or rotation lock refused), rotate the view with CSS */
-function updateRotation(){
-  const b=document.body, st=$('stage');
-  const rot=b.classList.contains('reading')&&isMobile&&innerHeight>innerWidth;
-  b.classList.toggle('rotated',rot);
-  st.style.width=rot?innerHeight+'px':''; st.style.height=rot?innerWidth+'px':'';
-}
-/* In rotated view the library's drag can't map coordinates, so handle tap & swipe here.
-   Screen y = book's x axis: tap lower half = next page, upper half = previous; swipe up = next. */
-let tp=null;
-$('stage').addEventListener('pointerdown',e=>{if(document.body.classList.contains('rotated'))tp={x:e.clientX,y:e.clientY}});
-$('stage').addEventListener('pointerup',e=>{
-  if(!tp||!flip||!document.body.classList.contains('rotated'))return;
-  const dx=e.clientX-tp.x, dy=e.clientY-tp.y; tp=null;
-  if(Math.abs(dy)>40&&Math.abs(dy)>Math.abs(dx)) return dy<0?flip.flipNext():flip.flipPrev(); // swipe
-  if(Math.abs(dx)<15&&Math.abs(dy)<15) e.clientY>innerHeight/2?flip.flipNext():flip.flipPrev(); // tap
-});
-function enterReading(){
-  document.body.classList.add('reading');
-  setTimeout(relayout,60); setTimeout(relayout,600);
-  const el=document.documentElement;
-  const lock=()=>{ if(isMobile&&screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}) }; // auto-rotate phone
-  try{
-    if(el.requestFullscreen) Promise.resolve(el.requestFullscreen({navigationUI:'hide'})).then(lock,()=>{});
-    else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); lock() }
-  }catch(e){}
-}
-function exitReading(){
-  if(!document.body.classList.contains('reading')) return;
-  document.body.classList.remove('reading'); updateRotation();
-  try{ screen.orientation.unlock() }catch(e){}
-  const fe=document.fullscreenElement||document.webkitFullscreenElement;
-  if(fe){ try{ Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{}) }catch(e){} }
-  setTimeout(relayout,60); setTimeout(relayout,500);
-}
-const onFsChange=()=>{ if(!(document.fullscreenElement||document.webkitFullscreenElement)) exitReading() }; // Esc in browser full screen
-document.addEventListener('fullscreenchange',onFsChange);
-document.addEventListener('webkitfullscreenchange',onFsChange);
-
-/* Render only nearby pages; free far-away ones to save memory */
+/* render only nearby pages; free far ones to save memory */
 function renderAround(idx){
   const keep=new Set(); for(let i=idx-3;i<=idx+5;i++) if(i>=0&&i<pages.length) keep.add(i);
   for(const [i] of rendered) if(!keep.has(i)){pages[i].innerHTML='<span class="ph">'+(i+1)+'</span>';rendered.delete(i)}
@@ -228,8 +233,8 @@ async function renderPage(i){
   if(rendered.has(i)) return; rendered.set(i,true);
   const doc=pdf, g=gen, el=pages[i], page=await doc.getPage(i+1);
   const base=page.getViewport({scale:1});
-  el.dataset.n=i+1;
-  const scale=Math.min(3,(el.clientWidth||600)*(devicePixelRatio||1)*1.3/base.width);
+  const fit=Math.min(meta.w/base.width,meta.h/base.height);
+  const scale=Math.min(isMobile?2.5:3,fit*Math.min(2.5,devicePixelRatio||1)*1.2);
   const vp=page.getViewport({scale}), c=document.createElement('canvas');
   c.width=vp.width; c.height=vp.height;
   await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
@@ -237,55 +242,106 @@ async function renderPage(i){
   page.cleanup();
 }
 
+/* ---------- full-screen reading mode ---------- */
+function updateRotation(){
+  const rot=cls('reading')&&isMobile&&innerHeight>innerWidth;   // still upright -> rotate with CSS
+  document.body.classList.toggle('rotated',rot);
+  const st=$('stage'); st.style.width=rot?innerHeight+'px':''; st.style.height=rot?innerWidth+'px':'';
+}
+function enterReading(){
+  if(!flip) return;
+  document.body.classList.add('reading');
+  relayout(); setTimeout(relayout,300); setTimeout(relayout,900);
+  const el=document.documentElement;
+  const lock=()=>{ if(isMobile&&screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}) };
+  try{
+    if(el.requestFullscreen) Promise.resolve(el.requestFullscreen({navigationUI:'hide'})).then(lock,()=>{});
+    else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); lock() }
+  }catch(e){}
+}
+function exitReading(){
+  if(!cls('reading')) return;
+  document.body.classList.remove('reading'); updateRotation();
+  try{ screen.orientation.unlock() }catch(e){}
+  if(document.fullscreenElement||document.webkitFullscreenElement){
+    try{ Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{}) }catch(e){}
+  }
+  relayout(); setTimeout(relayout,300);
+}
+const onFsChange=()=>{ if(!(document.fullscreenElement||document.webkitFullscreenElement)) exitReading() };
+document.addEventListener('fullscreenchange',onFsChange);
+document.addEventListener('webkitfullscreenchange',onFsChange);
+
+/* rotated view: the library can't map rotated touch coordinates, so handle tap & swipe here.
+   screen-down = book-right: tap lower half -> next, upper half -> previous; swipe up -> next */
+let tp=null;
+$('stage').addEventListener('pointerdown',e=>{if(cls('rotated'))tp={x:e.clientX,y:e.clientY}});
+$('stage').addEventListener('pointerup',e=>{
+  if(!tp||!flip||!cls('rotated'))return;
+  const dx=e.clientX-tp.x, dy=e.clientY-tp.y; tp=null;
+  if(Math.abs(dy)>30&&Math.abs(dy)>Math.abs(dx)) return dy<0?flip.flipNext():flip.flipPrev();
+  if(Math.abs(dx)<15&&Math.abs(dy)<15) e.clientY>innerHeight/2?flip.flipNext():flip.flipPrev();
+});
+
+/* ---------- controls ---------- */
 const status=t=>$('status').textContent=t;
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
 $('drop').onclick=$('open').onclick=()=>$('file').click();
-$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')$('file').click()};
+$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
 $('prev').onclick=()=>flip&&flip.flipPrev();
 $('next').onclick=()=>flip&&flip.flipNext();
-$('goto').onchange=e=>{const n=Math.max(1,Math.min(pdf.numPages,+e.target.value));flip.flip(n+1);};
+$('goto').onchange=e=>{const n=Math.max(1,Math.min(pdf.numPages,+e.target.value||1));flip.flip(n+1);e.target.blur()};
 $('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'🔊':'🔇'};
-$('fs').onclick=()=>flip&&enterReading();
+$('fs').onclick=enterReading;
 $('back').onclick=exitReading;
 addEventListener('keydown',e=>{
-  if(e.key==='Escape') return exitReading(); // also works when browser full screen isn't available
-  if(!flip||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')flip.flipNext();if(e.key==='ArrowLeft')flip.flipPrev()});
+  if(e.key==='Escape') return exitReading();
+  if(!flip||e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowRight')flip.flipNext(); if(e.key==='ArrowLeft')flip.flipPrev();
+});
+const drop=$('drop');
+['dragover','dragenter'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
 
-/* ---- Moving stars background ---- */
-(function stars(){
+/* ---------- background: drifting star field with nearby stars linked ---------- */
+(function starfield(){
   const c=$('stars'), x=c.getContext('2d'), still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W,H,S=[],shoot=null,dpr;
+  let W,H,S=[],shoot=null;
+  const LINK=110;
   function reset(){
-    dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; c.width=W*dpr; c.height=H*dpr; x.setTransform(dpr,0,0,dpr,0,0);
-    const n=Math.min(220,Math.round(W*H/7000));
-    while(S.length<n){const a=Math.random()*Math.PI*2,sp=.05+Math.random()*.35;
-      S.push({x:Math.random()*W,y:Math.random()*H,r:.4+Math.random()*1.6,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,p:Math.random()*6.3,tw:.01+Math.random()*.03,hue:Math.random()<.2?40:(Math.random()<.3?200:0)})}
+    const dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight;
+    c.width=W*dpr; c.height=H*dpr; x.setTransform(dpr,0,0,dpr,0,0);
+    const n=Math.min(isMobile?70:150,Math.round(W*H/9000));
+    while(S.length<n){const a=Math.random()*6.283,v=.06+Math.random()*.3;
+      S.push({x:Math.random()*W,y:Math.random()*H,r:.5+Math.random()*1.3,vx:Math.cos(a)*v,vy:Math.sin(a)*v,p:Math.random()*6.283,tw:.01+Math.random()*.025})}
     S.length=n;
   }
   function frame(){
-    x.clearRect(0,0,W,H);
-    for(const s of S){
-      if(!still){s.x+=s.vx;s.y+=s.vy; if(Math.random()<.002){s.vx+=(Math.random()-.5)*.1;s.vy+=(Math.random()-.5)*.1}} // drift & wander
-      if(s.x<-5)s.x=W+5; if(s.x>W+5)s.x=-5; if(s.y<-5)s.y=H+5; if(s.y>H+5)s.y=-5;
-      s.p+=s.tw; const a=.35+.65*Math.abs(Math.sin(s.p));
-      x.fillStyle=s.hue?`hsla(${s.hue},90%,80%,${a})`:`rgba(255,255,255,${a})`;
-      x.beginPath(); x.arc(s.x,s.y,s.r,0,6.283); x.fill();
-      if(s.r>1.4){x.fillStyle=`rgba(255,255,255,${a*.12})`;x.beginPath();x.arc(s.x,s.y,s.r*3.5,0,6.283);x.fill()} // glow
-    }
-    if(!still){ // occasional shooting star
-      if(!shoot&&Math.random()<.004) shoot={x:Math.random()*W*.8,y:Math.random()*H*.4,l:0};
-      if(shoot){shoot.l+=1;const t=shoot.l,px=shoot.x+t*9,py=shoot.y+t*4,gr=x.createLinearGradient(px,py,px-90,py-40);
-        gr.addColorStop(0,`rgba(255,255,255,${Math.max(0,1-t/60)})`);gr.addColorStop(1,'rgba(255,255,255,0)');
-        x.strokeStyle=gr;x.lineWidth=1.6;x.beginPath();x.moveTo(px,py);x.lineTo(px-90,py-40);x.stroke(); if(t>60)shoot=null}
+    if(!cls('reading')){                       // no need to draw behind the full-screen book
+      x.clearRect(0,0,W,H);
+      for(const s of S){
+        if(!still){s.x+=s.vx;s.y+=s.vy; if(Math.random()<.003){s.vx+=(Math.random()-.5)*.08;s.vy+=(Math.random()-.5)*.08}}
+        if(s.x<-10)s.x=W+10; else if(s.x>W+10)s.x=-10; if(s.y<-10)s.y=H+10; else if(s.y>H+10)s.y=-10;
+        s.p+=s.tw;
+      }
+      x.lineWidth=.6;
+      for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){
+        const a=S[i],b=S[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
+        if(d<LINK*LINK){x.strokeStyle=`rgba(139,148,158,${(1-Math.sqrt(d)/LINK)*.22})`;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}
+      }
+      for(const s of S){x.fillStyle=`rgba(230,237,243,${.35+.6*Math.abs(Math.sin(s.p))})`;x.fillRect(s.x-s.r/2,s.y-s.r/2,s.r,s.r)}
+      if(!still){
+        if(!shoot&&Math.random()<.003) shoot={x:Math.random()*W*.7,y:Math.random()*H*.4,t:0};
+        if(shoot){const t=++shoot.t,px=shoot.x+t*8,py=shoot.y+t*3.5,gr=x.createLinearGradient(px,py,px-80,py-35);
+          gr.addColorStop(0,`rgba(230,237,243,${Math.max(0,1-t/55)})`);gr.addColorStop(1,'rgba(230,237,243,0)');
+          x.strokeStyle=gr;x.lineWidth=1.2;x.beginPath();x.moveTo(px,py);x.lineTo(px-80,py-35);x.stroke(); if(t>55)shoot=null}
+      }
     }
     requestAnimationFrame(frame);
   }
   addEventListener('resize',reset); reset(); frame();
 })();
-const drop=$('drop');
-['dragover','dragenter'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
-['dragleave','drop'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
-addEventListener('drop',e=>openFile(e.dataTransfer.files[0]));
 </script>
 </body>
 </html>
