@@ -144,8 +144,7 @@ body.reading.rotated #back{left:auto;right:max(10px,env(safe-area-inset-right));
 <div id="hero">
   <nav class="topbar"><div class="wrapc">
     <a class="logo" href="#top"><svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="url(#lg)"/><path d="M8 10.5c2.6-1 5.2-.8 8 .9v11c-2.8-1.7-5.4-1.9-8-.9zM24 10.5c-2.6-1-5.2-.8-8 .9v11c2.8-1.7 5.4-1.9 8-.9z" fill="#fff" fill-opacity=".92"/><defs><linearGradient id="lg" x1="0" y1="0" x2="32" y2="32"><stop stop-color="#6d7cff"/><stop offset="1" stop-color="#9b6dff"/></linearGradient></defs></svg>PDF Book Reader</a>
-    <div class="links"><a href="#features">Features</a><a href="#how">How it works</a><a href="https://github.com/JAVED019/pdf-book-reader" target="_blank" rel="noopener">GitHub</a>
-      <button class="btn-sm" id="navOpen">Open PDF</button></div>
+    <div class="links"><a href="#features">Features</a><a href="#how">How it works</a><a href="https://github.com/JAVED019/pdf-book-reader" target="_blank" rel="noopener">GitHub</a></div>
   </div></nav>
 
   <div class="wrapc" id="top">
@@ -364,7 +363,7 @@ $('stage').addEventListener('pointerup',e=>{
 /* ---------- controls ---------- */
 const status=t=>{$('status').textContent=t; if(!cls('has-book')) $('dropMsg').textContent=t};
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-$('drop').onclick=$('open').onclick=$('navOpen').onclick=()=>$('file').click();
+$('drop').onclick=$('open').onclick=()=>$('file').click();
 $('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
 $('prev').onclick=()=>flip&&flip.flipPrev();
 $('next').onclick=()=>flip&&flip.flipNext();
