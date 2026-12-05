@@ -39,7 +39,14 @@ body{background:radial-gradient(circle at 15% 20%,#7b4bd855,#0000 40%),radial-gr
 .cover .frame{position:absolute;inset:16px;border:2px solid #c9a45c88;outline:1px solid #c9a45c55;outline-offset:-8px}
 .cover h1{font-size:clamp(18px,3vw,34px);margin:0 0 10px;letter-spacing:1px;word-break:break-word}
 .inner-cover{background:#e9dcc0 repeating-linear-gradient(45deg,#0000 0 6px,#00000008 6px 7px)!important}
-#nav{display:none;gap:10px;align-items:center}
+#nav{display:none;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+/* Full-screen reading mode */
+#back{display:none;position:fixed;top:12px;left:12px;z-index:50;width:46px;height:46px;border-radius:50%;padding:0;align-items:center;justify-content:center;font-size:22px;background:#000a;color:#fff;border:1px solid #ffffff40;backdrop-filter:blur(6px);box-shadow:0 4px 14px #0008}
+#back:hover{background:#000d}
+body.reading header{display:none}
+body.reading #stage{padding:6px;height:100vh;height:100dvh}
+body.reading #back{display:flex}
 input[type=number]{width:70px;padding:7px;border-radius:6px;border:0}
 </style>
 </head>
@@ -52,7 +59,7 @@ input[type=number]{width:70px;padding:7px;border-radius:6px;border:0}
     <span><input id="goto" type="number" min="1"> / <span id="total">0</span></span>
     <button id="next">▶</button>
     <button id="snd">🔊</button>
-    <button id="fs">⛶</button>
+    <button id="fs" title="Full screen">⛶</button>
   </div>
   <span id="status"></span>
 </header>
@@ -68,6 +75,8 @@ input[type=number]{width:70px;padding:7px;border-radius:6px;border:0}
   </div>
 </div>
 <div id="stage"></div>
+<button id="back" title="Exit full screen (Esc)" aria-label="Exit full screen">←</button>
+<canvas id="stars"></canvas>
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/page-flip.browser.js"></script>
@@ -122,9 +131,19 @@ async function openFile(file){
 
 /* Book layout: [front cover][inside cover][pdf pages...][blank?][inside back][back cover]
    flip index k  ->  pdf page k (1-based) for 1..n */
-let all=[];
+let all=[], meta=null, gen=0;
 function mk(cls,html,hard){const p=document.createElement('div');p.className='page '+cls;p.dataset.density=hard?'hard':'soft';p.innerHTML=html;return p}
-function buildBook(n,ratio,title){
+/* Book size that fits the current screen (normal or full-screen reading mode) */
+function fitSize(ratio){
+  const reading=document.body.classList.contains('reading'), portrait=innerWidth<700;
+  let h=innerHeight-(reading?0:document.querySelector('header').offsetHeight)-(reading?44:70), w=h*ratio;
+  const maxW=(innerWidth-(reading?36:60))/(portrait?1:2);
+  if(w>maxW){w=maxW;h=w/ratio}
+  return {w:Math.round(w),h:Math.round(h),portrait};
+}
+function buildBook(n,ratio,title,start=0){
+  meta={n,ratio,title}; gen++; rendered.clear();
+  if(flip){try{flip.destroy()}catch(e){} flip=null}
   $('hero').style.display='none'; $('nav').style.display='flex'; $('total').textContent=n; $('goto').max=n;
   $('stage').innerHTML='<div id="wrap"><div id="book"></div></div>';
   const book=$('book'); pages=[];
@@ -134,17 +153,48 @@ function buildBook(n,ratio,title){
   all.push(mk('inner-cover','',true),mk('cover','<div class="frame"></div>',true));
   all.forEach((p,k)=>{if(!p.classList.contains('cover'))p.classList.add(k%2?'left':'right');book.appendChild(p)});
   // fit two pages side by side in the window, keep the PDF's real proportions
-  const portrait=innerWidth<700;
-  let h=innerHeight-document.querySelector('header').offsetHeight-70, w=h*ratio; const maxW=(innerWidth-60)/(portrait?1:2);
-  if(w>maxW){w=maxW;h=w/ratio}
-  flip=new St.PageFlip(book,{width:Math.round(w),height:Math.round(h),size:'fixed',showCover:true,maxShadowOpacity:.7,
+  const {w,h,portrait}=fitSize(ratio); meta.w=w; meta.h=h;
+  flip=new St.PageFlip(book,{width:w,height:h,size:'fixed',showCover:true,maxShadowOpacity:.7,startPage:start,
     flippingTime:900,mobileScrollSupport:false,usePortrait:portrait,drawShadow:true});
   flip.loadFromHTML(all);
   let last=0;
   flip.on('changeState',e=>{if(e.data==='flipping'&&Date.now()-last>300){last=Date.now();flipSound()}});
   flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2)});
-  $('goto').value=1; renderAround(0);
+  const cur=flip.getCurrentPageIndex();
+  $('goto').value=Math.max(1,Math.min(n,cur-1)); renderAround(Math.max(0,cur-2));
 }
+/* Rebuild the book at a new size, staying on the same page */
+function relayout(){
+  if(!flip||!meta) return;
+  const s=fitSize(meta.ratio);
+  if(Math.abs(s.w-meta.w)<4&&Math.abs(s.h-meta.h)<4) return;
+  buildBook(meta.n,meta.ratio,meta.title,flip.getCurrentPageIndex());
+}
+let rt; addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(relayout,200)});
+
+/* ---- Full-screen reading mode ---- */
+const isMobile=matchMedia('(pointer:coarse)').matches;
+function enterReading(){
+  document.body.classList.add('reading');
+  setTimeout(relayout,60); setTimeout(relayout,600);
+  const el=document.documentElement;
+  const lock=()=>{ if(isMobile&&screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}) }; // auto-rotate phone
+  try{
+    if(el.requestFullscreen) Promise.resolve(el.requestFullscreen({navigationUI:'hide'})).then(lock,()=>{});
+    else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); lock() }
+  }catch(e){}
+}
+function exitReading(){
+  if(!document.body.classList.contains('reading')) return;
+  document.body.classList.remove('reading');
+  try{ screen.orientation.unlock() }catch(e){}
+  const fe=document.fullscreenElement||document.webkitFullscreenElement;
+  if(fe){ try{ Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{}) }catch(e){} }
+  setTimeout(relayout,60); setTimeout(relayout,500);
+}
+const onFsChange=()=>{ if(!(document.fullscreenElement||document.webkitFullscreenElement)) exitReading() }; // Esc in browser full screen
+document.addEventListener('fullscreenchange',onFsChange);
+document.addEventListener('webkitfullscreenchange',onFsChange);
 
 /* Render only nearby pages; free far-away ones to save memory */
 function renderAround(idx){
@@ -154,14 +204,14 @@ function renderAround(idx){
 }
 async function renderPage(i){
   if(rendered.has(i)) return; rendered.set(i,true);
-  const doc=pdf, page=await doc.getPage(i+1);
-  const el=pages[i], base=page.getViewport({scale:1});
+  const doc=pdf, g=gen, el=pages[i], page=await doc.getPage(i+1);
+  const base=page.getViewport({scale:1});
   el.dataset.n=i+1;
   const scale=Math.min(3,(el.clientWidth||600)*(devicePixelRatio||1)*1.3/base.width);
   const vp=page.getViewport({scale}), c=document.createElement('canvas');
   c.width=vp.width; c.height=vp.height;
   await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  if(doc===pdf&&rendered.has(i)){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
+  if(doc===pdf&&g===gen&&rendered.has(i)){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
   page.cleanup();
 }
 
@@ -173,8 +223,43 @@ $('prev').onclick=()=>flip&&flip.flipPrev();
 $('next').onclick=()=>flip&&flip.flipNext();
 $('goto').onchange=e=>{const n=Math.max(1,Math.min(pdf.numPages,+e.target.value));flip.flip(n+1);};
 $('snd').onclick=()=>{soundOn=!soundOn;$('snd').textContent=soundOn?'🔊':'🔇'};
-$('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-addEventListener('keydown',e=>{if(!flip||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')flip.flipNext();if(e.key==='ArrowLeft')flip.flipPrev()});
+$('fs').onclick=()=>flip&&enterReading();
+$('back').onclick=exitReading;
+addEventListener('keydown',e=>{
+  if(e.key==='Escape') return exitReading(); // also works when browser full screen isn't available
+  if(!flip||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')flip.flipNext();if(e.key==='ArrowLeft')flip.flipPrev()});
+
+/* ---- Moving stars background ---- */
+(function stars(){
+  const c=$('stars'), x=c.getContext('2d'), still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W,H,S=[],shoot=null,dpr;
+  function reset(){
+    dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; c.width=W*dpr; c.height=H*dpr; x.setTransform(dpr,0,0,dpr,0,0);
+    const n=Math.min(220,Math.round(W*H/7000));
+    while(S.length<n){const a=Math.random()*Math.PI*2,sp=.05+Math.random()*.35;
+      S.push({x:Math.random()*W,y:Math.random()*H,r:.4+Math.random()*1.6,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,p:Math.random()*6.3,tw:.01+Math.random()*.03,hue:Math.random()<.2?40:(Math.random()<.3?200:0)})}
+    S.length=n;
+  }
+  function frame(){
+    x.clearRect(0,0,W,H);
+    for(const s of S){
+      if(!still){s.x+=s.vx;s.y+=s.vy; if(Math.random()<.002){s.vx+=(Math.random()-.5)*.1;s.vy+=(Math.random()-.5)*.1}} // drift & wander
+      if(s.x<-5)s.x=W+5; if(s.x>W+5)s.x=-5; if(s.y<-5)s.y=H+5; if(s.y>H+5)s.y=-5;
+      s.p+=s.tw; const a=.35+.65*Math.abs(Math.sin(s.p));
+      x.fillStyle=s.hue?`hsla(${s.hue},90%,80%,${a})`:`rgba(255,255,255,${a})`;
+      x.beginPath(); x.arc(s.x,s.y,s.r,0,6.283); x.fill();
+      if(s.r>1.4){x.fillStyle=`rgba(255,255,255,${a*.12})`;x.beginPath();x.arc(s.x,s.y,s.r*3.5,0,6.283);x.fill()} // glow
+    }
+    if(!still){ // occasional shooting star
+      if(!shoot&&Math.random()<.004) shoot={x:Math.random()*W*.8,y:Math.random()*H*.4,l:0};
+      if(shoot){shoot.l+=1;const t=shoot.l,px=shoot.x+t*9,py=shoot.y+t*4,gr=x.createLinearGradient(px,py,px-90,py-40);
+        gr.addColorStop(0,`rgba(255,255,255,${Math.max(0,1-t/60)})`);gr.addColorStop(1,'rgba(255,255,255,0)');
+        x.strokeStyle=gr;x.lineWidth=1.6;x.beginPath();x.moveTo(px,py);x.lineTo(px-90,py-40);x.stroke(); if(t>60)shoot=null}
+    }
+    requestAnimationFrame(frame);
+  }
+  addEventListener('resize',reset); reset(); frame();
+})();
 const drop=$('drop');
 ['dragover','dragenter'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
