@@ -106,6 +106,12 @@ body:not(.has-book) header{display:none}
 .page::after{content:"";position:absolute;inset:0;pointer-events:none}
 .page.left::after{background:linear-gradient(90deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(90deg,#00000014,#0000 6%)}
 .page.right::after{background:linear-gradient(270deg,#0000 80%,#0000001a 93%,#00000059 100%),linear-gradient(270deg,#00000014,#0000 6%)}
+/* highlighter: the whole layer is multiplied onto the page, so black text stays black under the yellow
+   (the colours are also see-through, so text stays readable even where blending isn't supported) */
+.hl-layer{position:absolute;pointer-events:none;mix-blend-mode:multiply}
+.hl-layer i{position:absolute;border-radius:3px}
+.hl-layer i.s{background:rgba(255,230,90,.5)}
+.hl-layer i.w{background:rgba(255,200,0,.7);box-shadow:0 0 0 2px rgba(255,200,0,.7)}
 .page .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b5a888;font:italic 14px Georgia,serif}
 .page .num{position:absolute;bottom:4px;width:100%;text-align:center;font:11px Georgia,serif;color:#8a7a5a;z-index:1}
 .cover{background:linear-gradient(135deg,#7a2a22,#4a1612)!important;color:#e9c77b;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;font-family:Georgia,serif}
@@ -333,7 +339,7 @@ async function renderPage(i,z=1){
   const vp=page.getViewport({scale}), c=document.createElement('canvas');
   c.width=vp.width; c.height=vp.height;
   await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  if(doc===pdf&&g===gen&&rendered.get(i)===z){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c)}
+  if(doc===pdf&&g===gen&&rendered.get(i)===z){el.innerHTML='<span class="num">'+(i+1)+'</span>';el.prepend(c);if(TTS.hl&&TTS.hl.p===i)drawHL()}
   page.cleanup();
 }
 
@@ -471,22 +477,106 @@ function pickVoice(code){
   }
   return null;
 }
-/* split page text into short sentences (long utterances get cut off in some browsers) */
+/* split page text into short sentences (long utterances get cut off in some browsers).
+   Returns {s,e} character ranges into the page text, so each sentence can be found on the page. */
 function chunks(text){
-  const out=[]; const parts=text.replace(/\s+/g,' ').split(/(?<=[.!?।॥۔؟])\s+/);
-  for(let p of parts){ p=p.trim(); while(p.length>220){ let cut=p.lastIndexOf(', ',220); if(cut<80) cut=p.lastIndexOf(' ',220); if(cut<40) cut=220; out.push(p.slice(0,cut+1)); p=p.slice(cut+1).trim() } if(p) out.push(p) }
+  const out=[], re=/[.!?।॥۔؟]+(?=\s)/g; let a=0, m;
+  const add=(s,e)=>{
+    while(s<e&&text[s]===' ') s++; while(e>s&&text[e-1]===' ') e--;
+    while(e-s>220){
+      const seg=text.slice(s,s+220); let cut=seg.lastIndexOf(', '); if(cut<80) cut=seg.lastIndexOf(' '); if(cut<40) cut=219;
+      out.push({s,e:s+cut+1}); s+=cut+1; while(s<e&&text[s]===' ') s++;
+    }
+    if(e>s) out.push({s,e});
+  };
+  while((m=re.exec(text))){ add(a,m.index+m[0].length); a=m.index+m[0].length }
+  add(a,text.length);
   return out;
 }
+/* page text + where every character sits on the page (for the yellow highlight) */
 async function pageText(p){
-  const tc=await (await pdf.getPage(p+1)).getTextContent();
-  return tc.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('').trim();
+  const page=await pdf.getPage(p+1), vp=page.getViewport({scale:1}), tc=await page.getTextContent();
+  let text=''; const map=[], items=[];
+  const put=(ch,ref)=>{ if(/\s/.test(ch)){ if(!text||text.endsWith(' ')) return; ch=' ' } text+=ch; map.push(ref) };
+  for(const it of tc.items){
+    if(!('str' in it)) continue;
+    if(it.str){
+      const t=pdfjsLib.Util.transform(vp.transform,it.transform), fh=Math.hypot(t[2],t[3])||Math.abs(it.height)||10, ii=items.length;
+      items.push({x:t[4],y:t[5]-fh*.86,w:it.width*vp.scale,h:fh*1.12,pos:charPos(it.str,(tc.styles[it.fontName]||{}).fontFamily)});
+      for(let c=0;c<it.str.length;c++) put(it.str[c],[ii,c]);
+    }
+    put(' ',null);
+  }
+  while(text.endsWith(' ')){ text=text.slice(0,-1); map.pop() }
+  return {text,map,items,vw:vp.width,vh:vp.height};
 }
-function speak(text,code,g){
+/* where each character starts inside a text run, as a fraction of the run's width
+   (measured with a similar font, so wide and narrow letters are placed right) */
+const measureCtx=document.createElement('canvas').getContext('2d'), charW=new Map();
+function charPos(str,family){
+  measureCtx.font='100px '+(family||'sans-serif');
+  const pos=[0]; let x=0;
+  for(const ch of str){
+    const key=measureCtx.font+ch; let w=charW.get(key);
+    if(w===undefined){ w=measureCtx.measureText(ch).width; charW.set(key,w) }
+    for(let u=0;u<ch.length;u++) pos.push(x+w*(u+1)/ch.length);
+    x+=w;
+  }
+  return x>0?pos.map(v=>v/x):pos.map((v,i)=>i/str.length);
+}
+/* boxes covering characters s..e of the page text */
+function rectsFor(P,s,e){
+  const span=new Map();
+  for(let k=Math.max(0,s);k<Math.min(e,P.map.length);k++){
+    const r=P.map[k]; if(!r) continue;
+    const o=span.get(r[0]); if(o){o[1]=r[1]} else span.set(r[0],[r[1],r[1]]);
+  }
+  const out=[];
+  for(const [ii,[a,b]] of span){ const it=P.items[ii], x0=it.w*it.pos[a], x1=it.w*it.pos[b+1]; out.push({x:it.x+x0,y:it.y,w:x1-x0,h:it.h}) }
+  return out;
+}
+/* draw the highlight on the page being read: light yellow = sentence, darker yellow = word */
+function drawHL(){
+  document.querySelectorAll('.hl-layer').forEach(e=>e.remove());
+  const H=TTS.hl; if(!H||!meta) return;
+  const el=pages[H.p]; if(!el) return;
+  const W=el.clientWidth||meta.w, Hh=el.clientHeight||meta.h, {vw,vh}=H.P, s=Math.min(W/vw,Hh/vh);
+  const L=document.createElement('div'); L.className='hl-layer';
+  L.style.cssText='left:'+((W-vw*s)/2/W*100)+'%;top:'+((Hh-vh*s)/2/Hh*100)+'%;width:'+(vw*s/W*100)+'%;height:'+(vh*s/Hh*100)+'%';
+  const box=(r,c)=>{const d=document.createElement('i');d.className=c;d.style.cssText='left:'+(r.x/vw*100)+'%;top:'+(r.y/vh*100)+'%;width:'+(r.w/vw*100)+'%;height:'+(r.h/vh*100)+'%';L.appendChild(d)};
+  H.sent.forEach(r=>box(r,'s')); H.word.forEach(r=>box(r,'w'));
+  el.appendChild(L);
+}
+function setHL(p,P,sent,word){ TTS.hl={p,P,sent,word:word||[]}; drawHL() }
+/* speak one sentence; c={s,e} range in the page text P.
+   Word highlight follows the voice's word events; voices that don't send them get a timed estimate. */
+function speak(P,p,c,code,g){
   return new Promise(res=>{
     if(g!==TTS.gen) return res();
+    const text=P.text.slice(c.s,c.e), sent=rectsFor(P,c.s,c.e);
+    setHL(p,P,sent);
+    const words=[...text.matchAll(/\S+/g)].map(m=>({s:m.index,e:m.index+m[0].length}));
+    const showWord=(s,e)=>{ if(g===TTS.gen) setHL(p,P,sent,rectsFor(P,c.s+s,c.s+e)) };
     const u=new SpeechSynthesisUtterance(text), v=pickVoice(code);
     if(v) u.voice=v; u.lang=v?v.lang:VOICE_LANGS[code][0]; u.rate=code==='en'?1:.95;
-    u.onend=u.onerror=()=>res(); synth.speak(u);
+    let real=false, timer=0, t0=0;
+    u.onstart=()=>{
+      t0=performance.now();
+      const total=text.length/(code==='en'?15:12)/u.rate*1000; // rough reading speed
+      let acc=0; const at=words.map(w=>{const x=acc; acc+=w.e-w.s+1; return x/text.length*total});
+      timer=setInterval(()=>{ if(real||g!==TTS.gen) return clearInterval(timer);
+        const el=performance.now()-t0; let i=0; while(i+1<at.length&&at[i+1]<=el) i++;
+        if(words[i]) showWord(words[i].s,words[i].e) },90);
+    };
+    u.onboundary=e=>{
+      if(e.name&&e.name!=='word') return;
+      real=true; clearInterval(timer);
+      const s=e.charIndex; let len=e.charLength;
+      if(!len){ const m=/\S+/.exec(text.slice(s)); len=m?m.index+m[0].length:1 }
+      showWord(s,s+len);
+    };
+    u.onend=u.onerror=()=>{ clearInterval(timer); res() };
+    synth.speak(u);
   });
 }
 function showPage(p){ // make sure the page being read is on screen
@@ -497,15 +587,15 @@ async function readFrom(p){
   const g=++TTS.gen; synth.cancel(); let empty=0, spoke=false;
   for(;p<pdf.numPages&&g===TTS.gen;p++){
     TTS.page=p; showPage(p);
-    let text=''; try{ text=await pageText(p) }catch(e){}
+    let P=null; try{ P=await pageText(p) }catch(e){}
     if(g!==TTS.gen) return;
-    if(!text){ if(++empty>=3&&!spoke){ showTip('No readable text found (scanned PDF?)'); return stopTTS() } continue }
+    if(!P||!P.text){ if(++empty>=3&&!spoke){ showTip('No readable text found (scanned PDF?)'); return stopTTS() } continue }
     let lastLang=''; spoke=true;
-    for(const c of chunks(text)){
+    for(const c of chunks(P.text)){
       if(g!==TTS.gen) return;
-      const code=detectLang(c);
+      const code=detectLang(P.text.slice(c.s,c.e));
       if(code!==lastLang){ lastLang=code; showTip('🔊 '+LANG_NAME[code]+' · page '+(p+1)) }
-      await speak(c,code,g);
+      await speak(P,p,c,code,g);
     }
   }
   if(g===TTS.gen) stopTTS();
@@ -516,7 +606,7 @@ function startTTS(){
   TTS.on=true; $('tts')?.classList.add('on');
   readFrom(Math.max(0,flip.getCurrentPageIndex()-2));
 }
-function stopTTS(){ TTS.gen++; TTS.on=false; if(synth) synth.cancel(); document.getElementById('tts')?.classList.remove('on') }
+function stopTTS(){ TTS.gen++; TTS.on=false; TTS.hl=null; drawHL(); if(synth) synth.cancel(); document.getElementById('tts')?.classList.remove('on') }
 function ttsOnFlip(){ // user turned the page while reading -> continue from the new page
   if(TTS.autoFlip){ TTS.autoFlip=false; return }
   if(TTS.on) readFrom(Math.max(0,flip.getCurrentPageIndex()-2));
