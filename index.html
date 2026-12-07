@@ -92,6 +92,12 @@ body:not(.has-book) header{display:none}
 #wrap.ease{transition:transform .22s ease-out}
 #zoomTip{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;padding:6px 12px;border-radius:999px;background:#000b;color:#fff;font:600 12px system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .2s}
 #zoomTip.show{opacity:1}
+#tts{position:absolute;top:10px;right:10px;z-index:30;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#0b1020d9;border:1px solid #ffffff40;color:#fff;box-shadow:0 4px 14px #0007}
+#tts svg{width:20px;height:20px}
+#tts .st{display:none}
+#tts.on{background:linear-gradient(135deg,#6d7cff,#9b6dff);animation:pulse 1.4s infinite}
+#tts.on .sp{display:none}#tts.on .st{display:block}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #8ea2ffaa}100%{box-shadow:0 0 0 14px #8ea2ff00}}
 #wrap{position:relative;padding:14px 10px;border-radius:8px;background:linear-gradient(#5a1f1a,#3e1310);box-shadow:0 30px 60px #000a,0 0 0 2px #2a0b08,inset 0 0 0 3px #b8893a55}
 #wrap::before,#wrap::after{content:"";position:absolute;top:8px;bottom:8px;width:6px;background:repeating-linear-gradient(#efe6d2 0 1px,#cbbd9e 1px 2px)}
 #wrap::before{left:4px}#wrap::after{right:4px}
@@ -236,6 +242,7 @@ async function openFile(file){
   if(file.size>MAX) return status('File is larger than 500 MB');
   status('Loading… ('+(file.size/1048576).toFixed(1)+' MB)');
   try{
+    stopTTS();
     if(flip){try{flip.destroy()}catch(e){} flip=null}
     if(pdf){pdf.destroy();pdf=null}
     rendered.clear();
@@ -276,7 +283,9 @@ function buildBook(n,ratio,title,start=0){
   meta={n,ratio,title}; gen++; rendered.clear();
   if(flip){try{flip.destroy()}catch(e){} flip=null}
   $('hero').style.display='none'; $('nav').style.display='flex'; document.body.classList.add('has-book'); scrollTo(0,0); $('total').textContent=n; $('goto').max=n;
-  $('stage').innerHTML='<div id="wrap"><div id="book"></div></div>';
+  $('stage').innerHTML='<div id="wrap"><div id="book"></div><button id="tts" class="'+(TTS.on?'on':'')+'" title="Read aloud" aria-label="Read aloud">'+
+    '<svg class="sp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>'+
+    '<svg class="st" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button></div>';
   const book=$('book'); pages=[];
   all=[mk('cover','<div class="frame"></div><h1>'+title.replace(/[<&]/g,'')+'</h1><small>'+n+' pages</small>',true),mk('inner-cover','',true)];
   for(let i=1;i<=n;i++){const p=mk('','<span class="ph">'+i+'</span>');pages.push(p);all.push(p)}
@@ -289,7 +298,7 @@ function buildBook(n,ratio,title,start=0){
   flip.loadFromHTML(all);
   let last=0;
   flip.on('changeState',e=>{if(e.data==='flipping'&&Date.now()-last>300){last=Date.now();flipSound()}});
-  flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2);resetZoom()});
+  flip.on('flip',e=>{$('goto').value=Math.max(1,Math.min(n,e.data-1));renderAround(e.data-2);resetZoom();ttsOnFlip()});
   Z={s:1,x:0,y:0};
   const cur=flip.getCurrentPageIndex();
   $('goto').value=Math.max(1,Math.min(n,cur-1)); renderAround(Math.max(0,cur-2));
@@ -389,8 +398,9 @@ function sharpen(){
 const toLocal=(dx,dy)=>cls('rotated')?[dy,-dx]:[dx,dy];
 const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 const stage=$('stage'), stopIt=e=>{e.stopPropagation();if(e.cancelable)e.preventDefault()};
+const onTTS=e=>e.target.closest&&e.target.closest('#tts');
 stage.addEventListener('touchstart',e=>{
-  if(!flip) return;
+  if(!flip||onTTS(e)) return;
   if(e.touches.length>=2){ pinch={d:dist(e.touches),s:Z.s}; pan=null; lastGesture=Date.now(); return stopIt(e) }
   const t=e.touches[0], now=Date.now();
   if(now-lastTap<300){ lastTap=0; lastGesture=now; clearTimeout(tapT); setZoom(Z.s>1?1:2.2,true); return stopIt(e) }   // double-tap
@@ -422,7 +432,7 @@ addEventListener('keydown',e=>{
    Rotated view: tap lower half = next, upper = previous, swipe up = next.
    Normal view:  tap right half = next, left = previous (dragging a corner is still handled by the library). */
 let tp=null, tapT;
-$('stage').addEventListener('pointerdown',e=>{if(isMobile||cls('rotated'))tp={x:e.clientX,y:e.clientY}});
+$('stage').addEventListener('pointerdown',e=>{if((isMobile||cls('rotated'))&&!onTTS(e))tp={x:e.clientX,y:e.clientY}});
 $('stage').addEventListener('pointerup',e=>{
   if(!tp||!flip)return;
   const dx=e.clientX-tp.x, dy=e.clientY-tp.y; tp=null;
@@ -434,6 +444,85 @@ $('stage').addEventListener('pointerup',e=>{
     clearTimeout(tapT); tapT=setTimeout(()=>{ if(Z.s===1&&Date.now()-lastGesture>=300) next?flip.flipNext():flip.flipPrev() },300);
   }
 });
+
+/* ---------- read aloud (browser's built-in speech engine) ----------
+   Reads from the page on screen to the end of the book, turning pages as it goes.
+   Every sentence is checked for its script / words and spoken with a native voice:
+   Devanagari -> Hindi, Urdu script -> Urdu, Roman-script Hindi (Hinglish) -> Hindi voice, else English. */
+const TTS={on:false,gen:0,page:0,autoFlip:false};
+const synth=window.speechSynthesis;
+const VOICE_LANGS={hi:['hi-IN','hi'],ur:['ur-PK','ur-IN','ur'],hinglish:['hi-IN','en-IN'],en:['en-IN','en-GB','en-US','en']};
+const LANG_NAME={hi:'Hindi',ur:'Urdu',hinglish:'Hinglish',en:'English'};
+const HINGLISH=new Set('hai hain ho tha thi hoga hogi kya kyu kyun kyon nahi nahin na mein mai main mera meri mere tera teri tere aap aapka tum tumhara hum hamara yeh ye woh wo voh aur ka ki ke ko se par pe bhi toh ek kuch sab bahut bohot accha acha theek thik karo karna kar kiya kiye raha rahi rahe gaya gayi liye lekin agar jab tab kab kaise kaisa kahan yahan wahan abhi phir bas sirf apna apni apne hota hoti hote chahiye sakta sakti wala wali wale'.split(' '));
+const ENGLISH=new Set('the is are was were of and in it that this for on with as at by from be been have has had not you he she we they his her their our your an or but if will would can could should which what who when where why how there here all any some one two first page book over into about than then also very just only these those its it\'s i a'.split(' '));
+function detectLang(t){
+  const dev=(t.match(/[ऀ-ॿ]/g)||[]).length, ar=(t.match(/[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g)||[]).length, lat=(t.match(/[A-Za-z]/g)||[]).length;
+  if(dev&&dev>=ar&&dev>=lat*.3) return 'hi';
+  if(ar&&ar>=lat*.3) return 'ur';
+  const w=t.toLowerCase().match(/[a-z]+/g)||[]; if(!w.length) return 'en';
+  const h=w.filter(x=>HINGLISH.has(x)).length, e=w.filter(x=>ENGLISH.has(x)).length;
+  return h>=2&&h>e&&h/w.length>=.15?'hinglish':'en';
+}
+let voices=[]; const loadVoices=()=>{voices=synth?synth.getVoices():[]}; if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
+function pickVoice(code){
+  for(const l of VOICE_LANGS[code]){
+    const m=voices.filter(v=>v.lang.replace('_','-').toLowerCase().startsWith(l.toLowerCase()));
+    if(m.length) return m.sort((a,b)=>/natural|online|google|neural/i.test(b.name)-/natural|online|google|neural/i.test(a.name))[0];
+  }
+  return null;
+}
+/* split page text into short sentences (long utterances get cut off in some browsers) */
+function chunks(text){
+  const out=[]; const parts=text.replace(/\s+/g,' ').split(/(?<=[.!?।॥۔؟])\s+/);
+  for(let p of parts){ p=p.trim(); while(p.length>220){ let cut=p.lastIndexOf(', ',220); if(cut<80) cut=p.lastIndexOf(' ',220); if(cut<40) cut=220; out.push(p.slice(0,cut+1)); p=p.slice(cut+1).trim() } if(p) out.push(p) }
+  return out;
+}
+async function pageText(p){
+  const tc=await (await pdf.getPage(p+1)).getTextContent();
+  return tc.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('').trim();
+}
+function speak(text,code,g){
+  return new Promise(res=>{
+    if(g!==TTS.gen) return res();
+    const u=new SpeechSynthesisUtterance(text), v=pickVoice(code);
+    if(v) u.voice=v; u.lang=v?v.lang:VOICE_LANGS[code][0]; u.rate=code==='en'?1:.95;
+    u.onend=u.onerror=()=>res(); synth.speak(u);
+  });
+}
+function showPage(p){ // make sure the page being read is on screen
+  const k=flip.getCurrentPageIndex(), want=p+2, seen=flip.getOrientation()==='landscape'?[k,k+1]:[k];
+  if(!seen.includes(want)){ TTS.autoFlip=true; flip.flip(want) }
+}
+async function readFrom(p){
+  const g=++TTS.gen; synth.cancel(); let empty=0, spoke=false;
+  for(;p<pdf.numPages&&g===TTS.gen;p++){
+    TTS.page=p; showPage(p);
+    let text=''; try{ text=await pageText(p) }catch(e){}
+    if(g!==TTS.gen) return;
+    if(!text){ if(++empty>=3&&!spoke){ showTip('No readable text found (scanned PDF?)'); return stopTTS() } continue }
+    let lastLang=''; spoke=true;
+    for(const c of chunks(text)){
+      if(g!==TTS.gen) return;
+      const code=detectLang(c);
+      if(code!==lastLang){ lastLang=code; showTip('🔊 '+LANG_NAME[code]+' · page '+(p+1)) }
+      await speak(c,code,g);
+    }
+  }
+  if(g===TTS.gen) stopTTS();
+}
+function startTTS(){
+  if(!synth) return showTip('Read aloud is not supported in this browser');
+  synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); // unlock audio inside the tap (iPhone/Android)
+  TTS.on=true; $('tts')?.classList.add('on');
+  readFrom(Math.max(0,flip.getCurrentPageIndex()-2));
+}
+function stopTTS(){ TTS.gen++; TTS.on=false; if(synth) synth.cancel(); document.getElementById('tts')?.classList.remove('on') }
+function ttsOnFlip(){ // user turned the page while reading -> continue from the new page
+  if(TTS.autoFlip){ TTS.autoFlip=false; return }
+  if(TTS.on) readFrom(Math.max(0,flip.getCurrentPageIndex()-2));
+}
+document.addEventListener('click',e=>{ if(onTTS(e)){ e.stopPropagation(); TTS.on?stopTTS():startTTS() } },true);
+addEventListener('beforeunload',()=>synth&&synth.cancel());
 
 /* ---------- controls ---------- */
 const status=t=>{$('status').textContent=t; if(!cls('has-book')) $('dropMsg').textContent=t};
